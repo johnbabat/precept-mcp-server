@@ -390,10 +390,6 @@ const campaignQueueOutputSchema = z
       .optional()
       .describe("Position in the outreach queue (1 = next in line)"),
     totalLeads: z.number().optional(),
-    autoSavedListId: z
-      .string()
-      .optional()
-      .describe("ID of the newly created lead list saved in Precept"),
     activeCampaign: z
       .object({
         id: z.string(),
@@ -1330,7 +1326,7 @@ export function registerAllTools(
       description:
         "Manage LinkedIn outreach campaigns and the outreach queue. " +
         "Actions: " +
-        "- 'queue': Queue an outreach campaign with ad-hoc leads or a saved leadsListId (FIFO queue if another campaign is active). " +
+        "- 'queue': Queue an outreach campaign with a list of leads and save it as a free Connections list in Precept's Connections Hub (FIFO queue if another campaign is active). " +
         "- 'get_queue': Inspect running campaign progress, rate limit cooldowns, queued campaigns, and extension liveness. " +
         "- 'pause' / 'resume': Pause active outreach or resume a paused campaign. " +
         "- 'archive' / 'cancel': Terminate outreach and move the campaign to History. " +
@@ -1342,15 +1338,11 @@ export function registerAllTools(
         name: z
           .string()
           .optional()
-          .describe("Descriptive name for the campaign (required when action is 'queue')."),
+          .describe("Descriptive name for the campaign and Connections list (required when action is 'queue')."),
         leads: z
           .array(leadInputSchema)
           .optional()
-          .describe("Array of leads to reach out to (for action 'queue'). Required if leadsListId is not provided."),
-        leadsListId: z
-          .string()
-          .optional()
-          .describe("ID of an existing Precept lead list to run outreach on (for action 'queue')."),
+          .describe("Array of leads to reach out to (required when action is 'queue')."),
         includePersonalizedNote: z
           .boolean()
           .optional()
@@ -1358,11 +1350,7 @@ export function registerAllTools(
         noteTemplate: z
           .string()
           .optional()
-          .describe("Template for personalized connection note with variables {{firstName}}, {{company}}, {{title}} (for action 'queue')."),
-        autoSaveLeadsList: z
-          .boolean()
-          .optional()
-          .describe("Automatically save ad-hoc leads as a new lead list in Precept (for action 'queue', default true)."),
+          .describe("Template for personalized connection note with variables {{firstName}}, {{name}}, {{company}}, {{title}} (for action 'queue')."),
         campaignId: z
           .string()
           .optional()
@@ -1380,10 +1368,8 @@ export function registerAllTools(
       action,
       name,
       leads,
-      leadsListId,
       includePersonalizedNote,
       noteTemplate,
-      autoSaveLeadsList,
       campaignId,
     }) => {
       try {
@@ -1403,15 +1389,19 @@ export function registerAllTools(
               message: "Missing required parameter 'name' for action 'queue'.",
             });
           }
+          if (!Array.isArray(leads) || leads.length === 0) {
+            return formatResponse({
+              success: false,
+              message: "Missing required parameter 'leads' (non-empty array) for action 'queue'.",
+            });
+          }
           const response = await axios.post(
             `${PRECEPT_API_URL}/v1/campaigns/queue`,
             {
               name,
               leads,
-              leadsListId,
               includePersonalizedNote,
               noteTemplate,
-              autoSaveLeadsList,
             },
             { headers: getHeaders() },
           );

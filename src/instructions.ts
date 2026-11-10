@@ -275,8 +275,8 @@ This is reference information about how Precept's tools work and what they cost.
 - Outreach sends real messages and invitations from the user's LinkedIn account, so only queue campaigns or send messages the user has asked for, and confirm the recipients and message text with them first.
 
 ### Queuing leads from search results
-- Leads from \`precept_search_leads\` can be queued directly: pass them in the \`leads\` array as \`[{ name, linkedinUrl, company, title }]\`. A saved list isn't required.
-- With \`autoSaveLeadsList: true\` (default), Precept also saves the leads as a list in the user's Precept dashboard.
+- Leads from \`precept_search_leads\` (or any list of LinkedIn profile URLs) can be queued directly: pass them in the \`leads\` array as \`[{ name, linkedinUrl, company, title }]\`.
+- Queuing a campaign automatically saves the leads as a free Connections list in the user's Connections Hub.
 
 ### Queue behaviour
 - One campaign connects at a time to protect the user's LinkedIn account from rate limits. New campaigns join a first-in, first-out queue with a \`queuePosition\` (1 = next in line).
