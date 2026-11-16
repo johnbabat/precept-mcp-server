@@ -713,6 +713,12 @@ export function registerAllTools(
           .describe(
             "How to rank posts: 'relevance' (default), 'likes' (most-liked posts first) or 'comments' (most-commented posts first). Sorting by likes/comments picks the top posts by that metric from a larger candidate pool, so it changes which leads are returned, not just their order. No extra cost.",
           ),
+        exactMatch: z
+          .boolean()
+          .optional()
+          .describe(
+            "When true, requires the literal keyword or phrase (without singular/plural stemming) to appear directly in post.content. Default: false.",
+          ),
         limit: z
           .number()
           .max(1000)
