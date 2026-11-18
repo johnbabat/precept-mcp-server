@@ -671,11 +671,11 @@ export function registerAllTools(
       description:
         "Discover business leads and contacts directly from authors who recently published LinkedIn posts matching specific keywords. " +
         "Unlike precept_search_leads (which searches by persona query), this tool discovers leads directly from content authors without requiring a persona query. " +
-        "Each result is one post author (a lead), not a raw post: full_name, first_name, last_name, job_title, company_name, company_domain, linkedin, user_name, location, country, connections_count, followers, enrich_email / enrich_phone ('Not Found' unless includeContactDetails), plus a post object with url, content (truncated to 2000 characters), posted_at, likes_count and comments_count. findInsights adds summary, top_problems, internal_strategic_initiatives and public_appearances. " +
+        "Each result is one post author (a lead), not a raw post. By default (findFullProfile: false, 0.1 credits per lead), each result includes full_name, first_name, last_name, linkedin, user_name, plus a post object with url, content (truncated to 2000 characters), posted_at, likes_count and comments_count. Pass findFullProfile: true (1.1 credits per lead) to also enrich full profile fields (job_title, company_name, company_domain, location, country, connections_count, followers, enrich_email / enrich_phone). findInsights adds summary, top_problems, internal_strategic_initiatives and public_appearances (1.5 credits per lead). " +
         "Results come back in relevance order by default; pass sortBy 'likes' or 'comments' to get the most-engaged posts instead (Precept selects the top posts by that metric from a larger candidate pool, then returns them in descending order). " +
         "Results depend heavily on the timeframe (past 24 hours, week or month), so if the user hasn't said which, it's worth asking. " +
         "Short keywords of 1 to 3 words (e.g. ['SEO problem', 'struggling with SEO']) match far more posts than long sentences. " +
-        "Returns 30 leads by default; pass limit for more (max 1000). Uses credits (from 1.2 per lead); precept_check_credits shows the balance. " +
+        "Returns 30 leads by default; pass limit for more (max 1000). Uses credits (from 0.1 per lead); precept_check_credits shows the balance. " +
         "Runs asynchronously and returns an enrichment_id (jobId). Check progress with precept_get_job_status; jobs can take up to about 10 minutes, so checking every ~4 seconds for up to about 150 checks before treating a job as stalled gives the best experience, with a brief progress update to the user every minute or so. " +
         "Results work well as a table. Users often follow up by asking for more leads or for emails and phone numbers via precept_enrich_leads.",
       inputSchema: z.object({
@@ -719,6 +719,12 @@ export function registerAllTools(
           .describe(
             "When true, requires the literal keyword or phrase (without singular/plural stemming) to appear directly in post.content. Default: false.",
           ),
+        findFullProfile: z
+          .boolean()
+          .optional()
+          .describe(
+            "When false (default, 0.1 credits/lead), returns the author's name, LinkedIn URL, username, and post directly without full profile lookup. When true (1.1 credits/lead), enriches full profile details (job_title, company_name, company_domain, location, country, connections_count, followers). Automatically enabled when findInsights or includeContactDetails is true.",
+          ),
         limit: z
           .number()
           .max(1000)
@@ -742,7 +748,7 @@ export function registerAllTools(
           .boolean()
           .optional()
           .describe(
-            "Generate AI insights for each lead including professional summary, top problems, internal strategic initiatives, and public appearances. Costs 1.6 credits per lead if true, 1.2 credits if false (both include 0.2 for the post). Default: false.",
+            "Generate AI insights for each lead including professional summary, top problems, internal strategic initiatives, and public appearances (automatically enables full profile lookup). Costs 1.5 credits per lead if true (1 profile + 0.4 insights + 0.1 post). Default: false.",
           ),
         includeContactDetails: z
           .boolean()

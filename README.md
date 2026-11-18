@@ -30,7 +30,7 @@ Precept MCP Server exposes **14 specialized tools** organized across lead discov
 | Tool | Description |
 | :--- | :--- |
 | `precept_search_leads` | Search and discover business leads using natural language queries (e.g. *"Marketing heads at SaaS companies in California with 50-200 employees"*). Supports optional waterfall contact enrichment (verified emails and direct dials) and AI-generated prospect profiles. |
-| `precept_get_leads_from_post_search` | Discover high-intent prospects actively engaging (posting, commenting, reacting) with specific topics on LinkedIn over the past 24 hours, week, or month. |
+| `precept_get_leads_from_post_search` | Discover high-intent prospects actively posting about specific topics on LinkedIn over the past 24 hours, week, or month (`0.1 credits` per lead by default; set `findFullProfile: true` for full profile at `1.1 credits` per lead). |
 | `precept_get_post_engagers` | Get everyone who commented on or reacted to a specific LinkedIn post from its URL, with their reaction type, comment text and comment time. 1 credit per person returned. |
 | `precept_enrich_leads` | Enrich a specific list of contacts using LinkedIn URLs or name + company details. Delivers verified emails, phone numbers, professional summary, top problems, and strategic initiatives. |
 
@@ -227,6 +227,7 @@ Precept API uses a credit-based model for data operations:
 | :--- | :--- |
 | **Lead Search** (basic profile) | `1 credit` / lead (`0.5` when an email or phone is found) |
 | **Lead Search with AI Insights** | `1.4 credits` / lead |
+| **LinkedIn Post Search** (author name + LinkedIn URL + post) | `0.1 credits` / lead (`1.1 credits` with `findFullProfile: true`) |
 | **Lead Enrichment** (existing contact, insights on by default) | `1.4 credits` / lead (`0.9` when an email or phone is found); `1` / `0.5` with insights off |
 | **Verified Work Email** | `+3.0 credits` / lead |
 | **Verified Direct Phone Number** | `+10.0 credits` / lead |
