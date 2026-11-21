@@ -398,6 +398,14 @@ const campaignQueueOutputSchema = z
         currentIndex: z.number().optional(),
         totalCount: z.number().optional(),
         progressPct: z.number().optional(),
+        invitedCount: z.number().optional(),
+        pendingInviteCount: z.number().optional(),
+        acceptedCount: z.number().optional(),
+        confirmedAcceptedCount: z.number().optional(),
+        inferredAcceptedCount: z.number().optional(),
+        alreadyConnectedCount: z.number().optional(),
+        messageSentCount: z.number().optional(),
+        repliedCount: z.number().optional(),
         rateLimitPause: z
           .object({
             isPaused: z.boolean(),
@@ -415,19 +423,23 @@ const campaignQueueOutputSchema = z
           .optional(),
         latestLog: z.string().optional(),
       })
+      .passthrough()
       .nullable()
       .optional()
       .describe("Actively running campaign progress and real-time statistics"),
     queue: z
       .array(
-        z.object({
-          id: z.string(),
-          name: z.string(),
-          queuePosition: z.number(),
-          totalLeads: z.number(),
-          status: z.string(),
-          createdAt: z.string().optional(),
-        }),
+        z
+          .object({
+            id: z.string(),
+            name: z.string(),
+            queuePosition: z.number().optional(),
+            position: z.number().optional(),
+            totalLeads: z.number(),
+            status: z.string().optional(),
+            createdAt: z.string().nullable().optional(),
+          })
+          .passthrough(),
       )
       .optional()
       .describe("Upcoming queued campaigns"),
