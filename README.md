@@ -91,39 +91,41 @@ Follow-up: LLM offers to enrich phone numbers or queue LinkedIn outreach
 
 ## Client Setup
 
-### Step 1: Create Account & Get API Key
-
-1. Sign up or log in at [app.preceptai.co.uk](https://app.preceptai.co.uk/auth).
-2. Go to the [Precept Developer Dashboard](https://app.preceptai.co.uk/developer).
-3. Click **Generate New API Key** and copy your key (`pt_...`).
-
----
-
 ### Option A: Remote Setup (Claude.ai Web, Claude Desktop App, & ChatGPT)
 
-Both **Claude (Web & Desktop apps)** and **ChatGPT** connect to Precept via remote **Streamable HTTP** using OAuth 2.1. Once added in your Claude account, connectors automatically sync across web, desktop, and mobile:
+Both **Claude (Web & Desktop apps)** and **ChatGPT** connect to Precept via remote **Streamable HTTP** using OAuth 2.1. You sign in to Precept (or create a free account) in a browser window when you connect; there's no API key to copy, as Precept creates one for the connector. New accounts start on the Starter trial (no card needed). Once added in your Claude account, connectors automatically sync across web, desktop, and mobile.
 
 #### 1. Claude (Web & Desktop App)
-1. In Claude.ai or the Claude Desktop app, open **Settings** (or **Customize**) → **Connectors**.
-2. Click **Add Custom Connector** (or **+**).
-3. Fill in the connector details:
+1. In Claude.ai or the Claude Desktop app, open **Settings** → **Connectors** → **Add custom connector** and fill in:
    - **Name:** `Precept AI`
-   - **Remote MCP Server URL:** `https://precept-mcp-server-production.up.railway.app/mcp`
-   - **Client ID:** `claude`
-4. Click **Save** then click **Connect**.
-5. When the authorization window appears, paste your **Precept API Key** to authorize the connector.
+   - **MCP server URL:** `https://precept-mcp-server-production.up.railway.app/mcp`
+
+   Click **Continue**.
+2. Leave the options Claude detects (**Sign in now**, **Use your own OAuth client**) as they are, enter the OAuth client ID `claude`, leave the client secret blank, and click **Add**.
+3. Click **Connect** next to **Precept AI** and sign in to Precept in the window that opens. It closes once you're connected.
+
+Step-by-step screenshots: [preceptai.co.uk/mcp/claude](https://www.preceptai.co.uk/mcp/claude).
 
 #### 2. ChatGPT (Web & Desktop)
-1. In ChatGPT, open **Settings** → **Connected apps** / **Developer Mode**.
-2. Add a new remote MCP connector:
-   - **URL:** `https://precept-mcp-server-production.up.railway.app/mcp`
-3. Click **Connect**. When the authorization window appears, paste your **Precept API Key** to authorize the connector.
+1. Go to [chatgpt.com/plugins](https://chatgpt.com/plugins), click **Add**, then **Add custom MCP server**.
+2. Fill in:
+   - **Name:** `Precept AI`
+   - **Server URL** (under Connection): `https://precept-mcp-server-production.up.railway.app/mcp`
+   - **Authentication:** `OAuth`
+3. Open **Advanced OAuth settings**, choose **User-Defined OAuth Client** as the registration method and **none** as the token auth method, and enter the client ID `chatgpt`. Tick **I understand and want to continue**, then click **Create as a plugin**.
+4. Click **Connect Precept AI** and sign in to Precept in the window that opens.
+
+Step-by-step screenshots: [preceptai.co.uk/mcp/openai](https://www.preceptai.co.uk/mcp/openai).
 
 ---
 
 ### Option B: Local CLI & IDE Setup (Claude Code, Cursor, Codex)
 
-Developer CLI agents and IDEs execute the server locally over `stdio` via `npx` using your API key:
+Developer CLI agents and IDEs execute the server locally over `stdio` via `npx` using your API key. To get one:
+
+1. Sign up or log in at [app.preceptai.co.uk](https://app.preceptai.co.uk/auth).
+2. Go to the [Precept Developer Dashboard](https://app.preceptai.co.uk/developer).
+3. Click **Generate New API Key** and copy your key (`pt_...`).
 
 #### 1. Claude Code (Anthropic CLI)
 Run the following in your terminal:
@@ -136,7 +138,7 @@ Prefer the hosted connector instead? Claude Code also supports remote servers:
 ```bash
 claude mcp add --transport http precept https://precept-mcp-server-production.up.railway.app/mcp
 ```
-Then run `/mcp` inside Claude Code to complete authorization.
+Then run `/mcp` inside Claude Code and sign in to Precept.
 
 #### 2. Cursor
 1. Go to **Settings** → **Features** → **MCP**.
