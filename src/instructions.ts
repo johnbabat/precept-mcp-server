@@ -279,11 +279,21 @@ This is reference information about how Precept's tools work and what they cost.
 - Queuing a campaign automatically saves the leads as a free Connections list in the user's Connections Hub.
 
 ### Queue behaviour
-- One campaign connects at a time to protect the user's LinkedIn account from rate limits. New campaigns join a first-in, first-out queue with a \`queuePosition\` (1 = next in line).
+- One invite campaign connects at a time to protect the user's LinkedIn account from rate limits. New campaigns join a first-in, first-out queue with a \`queuePosition\` (1 = next in line).
 - \`action: "get_queue"\` shows the active campaign's progress (e.g. \`14/50 leads connected\`), any rate-limit cool-off (\`rateLimitPause.remainingMinutes\`), invitations sent and accepted, and upcoming campaigns.
 - Controls: \`"pause"\`, \`"resume"\`, \`"archive"\` (or \`"cancel"\`) to move an active or paused campaign to History so the next one can start, and \`"remove"\` to drop an upcoming campaign.
 
+### Message campaigns (a direct message to each person on a list)
+- \`precept_campaign_queue\` with \`action: "queue"\`, \`type: "message"\`, a \`name\` and \`leads: [{ name, linkedinUrl, company, title, message }]\`. A \`messageTemplate\` with \`{{firstName}}\`, \`{{name}}\`, \`{{company}}\` and \`{{title}}\` covers leads without their own \`message\`.
+- Writing the messages: \`precept_enrich_leads\` with \`generateMessage: ["linkedin"]\` returns a \`linkedin_message\` per lead, written from their profile and insights in the SHIP format. Writing them costs nothing beyond the enrichment (a profile and insights per person).
+- Before queuing, show the user a table with each person's name, company and message, and let them change any message, or use one message for everyone. Queue only once they confirm, with the messages exactly as approved.
+- Pacing protects the user's LinkedIn account: one message at a time, 3-5 minutes apart, at most 30 a day, so a campaign of N people takes about N / 30 days. Tell the user this when queuing a large list.
+- Each person gets a direct message if they're a 1st-degree connection; otherwise a connection request with the message as its note, cut to 200 characters (\`fallbackToConnectionNote: false\` skips them instead). Connection requests count toward the invite limits.
+- Message campaigns run in their own queue beside invite campaigns: one at a time, the rest waiting first-in, first-out. They need Precept Chrome extension v1.1.17 or later; a \`warning\` in the result says when the user's extension is older.
+- \`action: "get_queue"\` returns them under \`messageCampaigns\` (\`active\`, \`queue\`, \`history\`, and \`pacing.sentLast24Hours\`). Pause, resume and cancel take the message campaign's \`campaignId\`; cancelling drops the messages not yet sent.
+- The user can follow progress in the Messages tab of the Connections Hub in the Precept web app.
+
 ### Direct messages
 - \`precept_linkedin_messages\` with \`action: "send"\`, \`recipient: { name, linkedinUrl, company, title }\` and \`message\` returns a \`messageId\`. If the recipient isn't a 1st-degree connection, the message is sent as a connection note, which LinkedIn limits to about 200 characters.
-- Delivery is asynchronous. \`action: "get_status"\` with the \`messageId\` returns \`pending\` until it becomes \`sent\` (with whether it went as a DM or a connection note), \`already_pending\` (an invitation was already pending), or \`failed\` (with the reason, e.g. session expired, profile inaccessible or LinkedIn rate limit). Delivery usually completes within about 2 minutes, so checking every ~3 seconds for up to about 40 checks works well. If it's still pending after that, the extension keeps trying in the background and the user can check back later with the messageId.
+- Delivery is asynchronous. \`action: "get_status"\` with the \`messageId\` returns \`pending\` until it becomes \`sent\` (with whether it went as a DM or a connection note), \`already_pending\` (an invitation was already pending), \`skipped\` (not a 1st-degree connection, with the connection-note fallback off), or \`failed\` (with the reason, e.g. session expired, profile inaccessible or LinkedIn rate limit). Messages are paced (3-5 minutes apart, at most 30 a day, shared with message campaigns), so delivery takes from about a minute to several minutes; checking every ~15 seconds for up to about 10 minutes works well. If it's still pending after that, the extension keeps trying in the background and the user can check back later with the messageId.
 `;

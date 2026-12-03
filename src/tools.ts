@@ -340,7 +340,13 @@ const leadInputSchema = z.object({
   note: z
     .string()
     .optional()
-    .describe("Custom personalized connection note specifically for this lead"),
+    .describe("Custom personalized connection note specifically for this lead (invite campaigns)"),
+  message: z
+    .string()
+    .optional()
+    .describe(
+      "The direct message for this lead (message campaigns, type 'message'), as the user approved it. Up to 8000 characters; if the lead isn't a 1st-degree connection it goes as a connection note cut to 200 characters.",
+    ),
 });
 
 const extensionStatusOutputSchema = z
@@ -390,6 +396,25 @@ const campaignQueueOutputSchema = z
       .optional()
       .describe("Position in the outreach queue (1 = next in line)"),
     totalLeads: z.number().optional(),
+    type: z
+      .string()
+      .optional()
+      .describe("'message' for a message campaign"),
+    skipped: z
+      .array(z.object({ index: z.number(), reason: z.string() }).passthrough())
+      .optional()
+      .describe("Leads left out of a message campaign (by position in 'leads') and why"),
+    pacing: z
+      .object({
+        dailyLimit: z.number(),
+        minutesBetweenMessages: z.object({ min: z.number(), max: z.number() }),
+        estimatedDays: z.number().optional(),
+        sentLast24Hours: z.number().optional(),
+      })
+      .passthrough()
+      .optional()
+      .describe("How message campaigns are paced"),
+    warning: z.string().optional(),
     activeCampaign: z
       .object({
         id: z.string(),
@@ -445,6 +470,18 @@ const campaignQueueOutputSchema = z
       .describe("Upcoming queued campaigns"),
     queueCount: z.number().optional(),
     history: z.array(z.any()).optional(),
+    messageCampaigns: z
+      .object({
+        active: z.any().nullable().optional(),
+        queue: z.array(z.any()).optional(),
+        history: z.array(z.any()).optional(),
+        pacing: z.any().optional(),
+      })
+      .passthrough()
+      .optional()
+      .describe(
+        "Message campaigns, in their own lane beside invite campaigns: the active one (sentCount DMs, connectionNoteCount notes, skippedCount, failedCount, remainingCount), those waiting, recent history, and today's pace (sentLast24Hours of dailyLimit)",
+      ),
     extension: z
       .object({
         installed: z.boolean(),
@@ -463,13 +500,13 @@ const linkedinMessagesOutputSchema = z
     status: z
       .string()
       .optional()
-      .describe("'pending' while in queue, 'sent', 'already_pending', or 'failed'"),
+      .describe("'pending' while in queue, 'sent', 'already_pending', 'skipped', or 'failed'"),
     deliveryMethod: z
       .string()
       .nullable()
       .optional()
       .describe(
-        "'direct_message' (1st-degree connection) or 'connection_note' (fallback note)",
+        "'direct_message' (1st-degree connection) or 'connection_request_note' (fallback note)",
       ),
     recipient: z
       .object({
@@ -1349,16 +1386,25 @@ export function registerAllTools(
       title: "Campaign Queue",
       description:
         "Manage LinkedIn outreach campaigns and the outreach queue. " +
+        "Two types: 'invite' (default) sends connection requests, optionally with a note; 'message' sends each lead a direct message (a connection note instead if not connected). " +
+        "Message campaigns go one person at a time, 3-5 minutes apart, at most 30 a day, in their own queue beside invite campaigns. " +
         "Actions: " +
-        "- 'queue': Queue an outreach campaign with a list of leads and save it as a free Connections list in Precept's Connections Hub (FIFO queue if another campaign is active). " +
+        "- 'queue': Queue a campaign. Invite campaigns are saved as a free Connections list in Precept's Connections Hub (FIFO queue if another invite campaign is active). For type 'message', give each lead its 'message' (or a 'messageTemplate'); show the user every message and get their go-ahead first. " +
         "- 'get_queue': Inspect running campaign progress, rate limit cooldowns, queued campaigns, and extension liveness. " +
         "- 'pause' / 'resume': Pause active outreach or resume a paused campaign. " +
-        "- 'archive' / 'cancel': Terminate outreach and move the campaign to History. " +
-        "- 'remove': Remove an upcoming campaign from the queue.",
+        "- 'archive' / 'cancel': Terminate outreach and move the campaign to History; for a message campaign, unsent messages are dropped. " +
+        "- 'remove': Remove an upcoming campaign from the queue. " +
+        "For a message campaign, pass its campaignId to these actions; without one they act on the active invite campaign.",
       inputSchema: z.object({
         action: z
           .enum(["queue", "get_queue", "pause", "resume", "archive", "cancel", "remove"])
           .describe("The campaign queue action to perform."),
+        type: z
+          .enum(["invite", "message"])
+          .optional()
+          .describe(
+            "Campaign type for action 'queue': 'invite' (default) sends connection requests; 'message' sends each lead a direct message.",
+          ),
         name: z
           .string()
           .optional()
@@ -1374,7 +1420,19 @@ export function registerAllTools(
         noteTemplate: z
           .string()
           .optional()
-          .describe("Template for personalized connection note with variables {{firstName}}, {{name}}, {{company}}, {{title}} (for action 'queue')."),
+          .describe("Template for personalized connection note with variables {{firstName}}, {{name}}, {{company}}, {{title}} (for action 'queue', type 'invite')."),
+        messageTemplate: z
+          .string()
+          .optional()
+          .describe(
+            "Message for leads without their own 'message' (type 'message'), with variables {{firstName}}, {{name}}, {{company}}, {{title}}.",
+          ),
+        fallbackToConnectionNote: z
+          .boolean()
+          .optional()
+          .describe(
+            "Type 'message': send a connection request with the message as its note when a lead isn't a 1st-degree connection (default true). If false, those leads are skipped.",
+          ),
         campaignId: z
           .string()
           .optional()
@@ -1395,6 +1453,9 @@ export function registerAllTools(
       includePersonalizedNote,
       noteTemplate,
       campaignId,
+      type,
+      messageTemplate,
+      fallbackToConnectionNote,
     }) => {
       try {
         console.log(`[Tool] precept_campaign_queue starting... action=${action}`);
@@ -1421,12 +1482,20 @@ export function registerAllTools(
           }
           const response = await axios.post(
             `${PRECEPT_API_URL}/v1/campaigns/queue`,
-            {
-              name,
-              leads,
-              includePersonalizedNote,
-              noteTemplate,
-            },
+            type === "message"
+              ? {
+                  type,
+                  name,
+                  leads,
+                  messageTemplate,
+                  fallbackToConnectionNote,
+                }
+              : {
+                  name,
+                  leads,
+                  includePersonalizedNote,
+                  noteTemplate,
+                },
             { headers: getHeaders() },
           );
           return formatResponse(response.data);
@@ -1460,8 +1529,9 @@ export function registerAllTools(
         "  If the lead is already a 1st-degree connection, it delivers as a direct message (DM). " +
         "  If not connected, it automatically routes to a connection request with your message as a personalized note (capped at 200 chars). " +
         "- 'get_status': Check the delivery status of a previously dispatched message. " +
-        "Delivery is asynchronous: 'get_status' returns 'pending' until the extension reports 'sent', 'already_pending' or 'failed' (with error details). " +
-        "Delivery usually completes within about 2 minutes, so checking every ~3 seconds for up to about 40 checks works well.",
+        "Delivery is asynchronous: 'get_status' returns 'pending' until the extension reports 'sent', 'already_pending', 'skipped' or 'failed' (with error details). " +
+        "Messages are paced to protect the user's LinkedIn account (3-5 minutes apart, at most 30 a day, shared with message campaigns), so delivery takes from about a minute to several minutes. Checking every ~15 seconds for up to about 10 minutes works well. " +
+        "For more than one person, use precept_campaign_queue with type 'message' instead.",
       inputSchema: z.object({
         action: z
           .enum(["send", "get_status"])
