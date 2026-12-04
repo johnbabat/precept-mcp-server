@@ -290,7 +290,7 @@ This is reference information about how Precept's tools work and what they cost.
 - Pacing protects the user's LinkedIn account: one message at a time, 3-5 minutes apart, at most 30 a day, so a campaign of N people takes about N / 30 days. Tell the user this when queuing a large list.
 - Each person gets a direct message if they're a 1st-degree connection; otherwise a connection request with the message as its note, cut to 200 characters (\`fallbackToConnectionNote: false\` skips them instead). Connection requests count toward the invite limits.
 - Message campaigns run in their own queue beside invite campaigns: one at a time, the rest waiting first-in, first-out. They need Precept Chrome extension v1.1.17 or later; a \`warning\` in the result says when the user's extension is older.
-- \`action: "get_queue"\` returns them under \`messageCampaigns\` (\`active\`, \`queue\`, \`history\`, and \`pacing.sentLast24Hours\`). Pause, resume and cancel take the message campaign's \`campaignId\`; cancelling drops the messages not yet sent.
+- \`action: "get_queue"\` returns them under \`messageCampaigns\` (\`active\`, \`queue\`, \`history\`, and \`pacing\`: \`sentLast24Hours\`, and \`nextSend\` for a running campaign, with \`earliest\`/\`latest\` ISO times, \`exact\` and \`reason\` (\`gap\` or \`daily_limit\`); null before its first message). Asked when the next message goes, give that time; when it isn't exact, give the range. Pause, resume and cancel take the message campaign's \`campaignId\`; cancelling drops the messages not yet sent.
 - The user can follow progress in the Messages tab of the Connections Hub in the Precept web app.
 
 ### Direct messages

@@ -480,7 +480,7 @@ const campaignQueueOutputSchema = z
       .passthrough()
       .optional()
       .describe(
-        "Message campaigns, in their own lane beside invite campaigns: the active one (sentCount DMs, connectionNoteCount notes, skippedCount, failedCount, remainingCount), those waiting, recent history, and today's pace (sentLast24Hours of dailyLimit)",
+        "Message campaigns, in their own lane beside invite campaigns: the active one (sentCount DMs, connectionNoteCount notes, skippedCount, failedCount, remainingCount), those waiting, recent history, and today's pace (sentLast24Hours of dailyLimit, and nextSend: when the running campaign's next message goes)",
       ),
     extension: z
       .object({
