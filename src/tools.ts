@@ -345,7 +345,13 @@ const leadInputSchema = z.object({
     .string()
     .optional()
     .describe(
-      "The direct message for this lead (message campaigns, type 'message'), as the user approved it. Up to 8000 characters; if the lead isn't a 1st-degree connection it goes as a connection note cut to 200 characters.",
+      "The direct message for this lead (message campaigns, type 'message'), as the user approved it. Up to 8000 characters; if the lead isn't a 1st-degree connection they get a connection request with their 'connectionNote' (or this message cut to 200 characters) unless skipNotConnected is true.",
+    ),
+  connectionNote: z
+    .string()
+    .optional()
+    .describe(
+      "Message campaigns: a short note (at most 200 characters) sent with a connection request if this lead isn't a 1st-degree connection, instead of the message cut down. Write one when the message is longer than 200 characters.",
     ),
 });
 
@@ -1431,7 +1437,19 @@ export function registerAllTools(
           .boolean()
           .optional()
           .describe(
-            "Type 'message': send a connection request with the message as its note when a lead isn't a 1st-degree connection (default true). If false, those leads are skipped.",
+            "Type 'message': send a connection request with a note when a lead isn't a 1st-degree connection (default true). If false, those leads are skipped. Same as skipNotConnected: true.",
+          ),
+        skipNotConnected: z
+          .boolean()
+          .optional()
+          .describe(
+            "Type 'message': skip leads who aren't 1st-degree connections instead of sending them a connection request with a note (default false).",
+          ),
+        connectionNoteTemplate: z
+          .string()
+          .optional()
+          .describe(
+            "Type 'message': note for connection requests to leads without their own 'connectionNote', with {{firstName}}, {{name}}, {{company}}, {{title}}. Cut to 200 characters.",
           ),
         campaignId: z
           .string()
@@ -1456,6 +1474,8 @@ export function registerAllTools(
       type,
       messageTemplate,
       fallbackToConnectionNote,
+      skipNotConnected,
+      connectionNoteTemplate,
     }) => {
       try {
         console.log(`[Tool] precept_campaign_queue starting... action=${action}`);
@@ -1489,6 +1509,8 @@ export function registerAllTools(
                   leads,
                   messageTemplate,
                   fallbackToConnectionNote,
+                  skipNotConnected,
+                  connectionNoteTemplate,
                 }
               : {
                   name,
