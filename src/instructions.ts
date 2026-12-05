@@ -154,7 +154,7 @@ This is reference information about how Precept's tools work and what they cost.
   Total Estimated Credits = 1 * limit (maximum; actual = 1 * people returned)
   \`\`\`
 - **Limits**: 100 people by default, up to 1000. \`includeCommentReplies\` adds people who replied to comments.
-- Follow-ups: \`precept_enrich_leads\` for emails, phones and insights (pass the \`linkedin\` URLs), \`precept_linkedin_messages\` or \`precept_campaign_queue\` for outreach.
+- Follow-ups: \`precept_enrich_leads\` for emails, phones and insights (pass the \`linkedin\` URLs), \`precept_campaign_queue\` for outreach.
 
 ### 4. Lead Enrichment (\`precept_enrich_leads\`)
 - The user supplies the people. Each person costs the same as Lead Search, with insights on by default, plus any contact details found.
@@ -265,14 +265,14 @@ This is reference information about how Precept's tools work and what they cost.
 ## LinkedIn outreach & campaign queue
 
 ### Precept Chrome extension
-- Campaigns (\`precept_campaign_queue\`, action \`"queue"\`) and direct messages (\`precept_linkedin_messages\`, action \`"send"\`) run through the user's Precept Chrome extension, in the background whenever Chrome is open and signed in to LinkedIn. No Precept or LinkedIn tab needs to stay open.
+- Campaigns (\`precept_campaign_queue\`, action \`"queue"\`) run through the user's Precept Chrome extension, in the background whenever Chrome is open and signed in to LinkedIn. No Precept or LinkedIn tab needs to stay open.
 - \`precept_get_extension_status\` shows whether the extension is installed, active, and which version is running. Checking it before outreach avoids failed sends.
   - Not installed (\`installed === false\`): the extension is free from the [Chrome Web Store](https://chromewebstore.google.com/detail/precept/mlhpcomoechogpgbmjgpfenbmpflcfig).
   - Installed but inactive (\`active === false\`): Chrome needs to be open and signed in to LinkedIn.
-  - Direct messaging needs extension v1.1.3 or higher; older versions can be updated or reloaded from \`chrome://extensions\`.
 
 ### Acting on the user's behalf
-- Outreach sends real messages and invitations from the user's LinkedIn account, so only queue campaigns or send messages the user has asked for, and confirm the recipients and message text with them first.
+- Outreach sends real messages and invitations from the user's LinkedIn account, so only queue campaigns the user has asked for, and confirm the recipients and message text with them first.
+- To message one person, queue a message campaign with that one lead.
 
 ### Queuing leads from search results
 - Leads from \`precept_search_leads\` (or any list of LinkedIn profile URLs) can be queued directly: pass them in the \`leads\` array as \`[{ name, linkedinUrl, company, title }]\`.
@@ -280,8 +280,9 @@ This is reference information about how Precept's tools work and what they cost.
 
 ### Queue behaviour
 - One invite campaign connects at a time to protect the user's LinkedIn account from rate limits. New campaigns join a first-in, first-out queue with a \`queuePosition\` (1 = next in line).
-- \`action: "get_queue"\` shows the active campaign's progress (e.g. \`14/50 leads connected\`), any rate-limit cool-off (\`rateLimitPause.remainingMinutes\`), invitations sent and accepted, and upcoming campaigns.
-- Controls: \`"pause"\`, \`"resume"\`, \`"archive"\` (or \`"cancel"\`) to move an active or paused campaign to History so the next one can start, and \`"remove"\` to drop an upcoming campaign.
+- \`action: "get_queue"\` returns the extension's status, \`inviteCampaigns\` (the running or paused one, then the queue with \`queuePosition\`, then finished ones, each with \`progress\`: invited, accepted, replied…; a \`pauseReason\` such as \`daily_limit\` with \`resumeAt\` when it's held) and \`messageCampaigns\`.
+- \`action: "get"\` with a \`campaignId\` returns one campaign; for a message campaign also each person's status, 50 at a time (pass the returned \`nextCursor\` as \`cursor\` for more).
+- Controls: \`"pause"\`, \`"resume"\` and \`"cancel"\` (moves it to History so the next one can start). Without a \`campaignId\` they act on the running or paused invite campaign.
 
 ### Message campaigns (a direct message to each person on a list)
 - \`precept_campaign_queue\` with \`action: "queue"\`, \`type: "message"\`, a \`name\` and \`leads: [{ name, linkedinUrl, company, title, message }]\`. A \`messageTemplate\` with \`{{firstName}}\`, \`{{name}}\`, \`{{company}}\` and \`{{title}}\` covers leads without their own \`message\`.
@@ -292,10 +293,6 @@ This is reference information about how Precept's tools work and what they cost.
 - Optional \`sendWindow: { start: "08:00", end: "10:00", weekdaysOnly, timeZone }\` sends only between those times each day (at least 30 minutes, the user's IANA time zone), maybe weekdays only. Offer it when the user wants messages at a certain time of day; ask for their time zone if you don't know it. Outside the window that campaign, and the message campaigns queued behind it, wait. Pacing and the 30-a-day limit still apply, so a short window sends fewer a day (about 15 in an hour).
 - Messages to people you're connected to never wait for invites or invite limits. People who accepted are messaged ahead of the rest of the queue once their 12 hours are up. A campaign whose remaining people are only waiting to accept shows as \`waiting\` and lets the next message campaign start.
 - Message campaigns run in their own queue beside invite campaigns: one at a time, the rest waiting first-in, first-out. They need Precept Chrome extension v1.1.17 or later; a \`warning\` in the result says when the user's extension is older.
-- \`action: "get_queue"\` returns them under \`messageCampaigns\` (\`active\`, \`queue\`, \`history\`, and \`pacing\`: \`sentLast24Hours\`, and \`nextSend\` for a running campaign, with \`earliest\`/\`latest\` ISO times, \`exact\` and \`reason\` (\`gap\` or \`daily_limit\`); null before its first message). Asked when the next message goes, give that time; when it isn't exact, give the range. Pause, resume and cancel take the message campaign's \`campaignId\`; cancelling drops the messages not yet sent.
+- \`action: "get_queue"\` lists them under \`messageCampaigns\` (the active one, the queue, then finished ones). \`action: "get"\` on the active one includes \`pacing\`: \`sentLast24Hours\`, and \`nextSend\` with \`earliest\`/\`latest\` ISO times, \`exact\` and \`reason\` (\`gap\` or \`daily_limit\`); null before its first message. Asked when the next message goes, give that time; when it isn't exact, give the range. Pause, resume and cancel take the message campaign's \`campaignId\`; cancelling drops the messages not yet sent.
 - The user can follow progress in the Messages tab of the Connections Hub in the Precept web app.
-
-### Direct messages
-- \`precept_linkedin_messages\` with \`action: "send"\`, \`recipient: { name, linkedinUrl, company, title }\` and \`message\` returns a \`messageId\`. If the recipient isn't a 1st-degree connection, the message is sent as a connection note, which LinkedIn limits to about 200 characters.
-- Delivery is asynchronous. \`action: "get_status"\` with the \`messageId\` returns \`pending\` until it becomes \`sent\` (with whether it went as a DM or a connection note), \`already_pending\` (an invitation was already pending), \`skipped\` (not a 1st-degree connection, with the connection-note fallback off), or \`failed\` (with the reason, e.g. session expired, profile inaccessible or LinkedIn rate limit). Messages are paced (3-5 minutes apart, at most 30 a day, shared with message campaigns), so delivery takes from about a minute to several minutes; checking every ~15 seconds for up to about 10 minutes works well. If it's still pending after that, the extension keeps trying in the background and the user can check back later with the messageId.
 `;

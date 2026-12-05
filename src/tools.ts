@@ -331,12 +331,12 @@ const checkVersionOutputSchema = z
   .describe("MCP server version status");
 
 const leadInputSchema = z.object({
-  name: z.string().describe("Full name of the lead"),
   linkedinUrl: z.string().describe("LinkedIn profile URL of the lead"),
-  email: z.string().optional().describe("Email address if available"),
+  name: z.string().optional().describe("Full name of the lead"),
+  firstName: z.string().optional(),
+  lastName: z.string().optional(),
   company: z.string().optional().describe("Company or employer name"),
-  title: z.string().optional().describe("Job title or headline"),
-  headline: z.string().optional().describe("Headline description"),
+  title: z.string().optional().describe("Job title"),
   note: z
     .string()
     .optional()
@@ -364,7 +364,7 @@ const extensionStatusOutputSchema = z
       .nullable()
       .optional()
       .describe("ISO timestamp of the last extension heartbeat check-in"),
-    extensionVersion: z
+    version: z
       .string()
       .nullable()
       .optional()
@@ -379,151 +379,64 @@ const extensionStatusOutputSchema = z
   .passthrough()
   .describe("Status of the user's Precept Chrome extension");
 
-const campaignQueueOutputSchema = z
+const campaignViewSchema = z
   .object({
-    success: z.boolean().optional(),
-    message: z.string().optional(),
-    campaignId: z.string().optional(),
-    name: z.string().optional(),
+    id: z.string(),
+    name: z.string(),
     status: z
       .string()
+      .describe(
+        "Invite campaigns: running, paused, queued, completed or archived. Message campaigns: preparing, running, paused, queued, waiting (only people waiting to accept invites left), completed or cancelled.",
+      ),
+    queuePosition: z.number().optional().describe("Place in its queue (1 = next)"),
+    pauseReason: z
+      .string()
+      .nullable()
+      .optional()
+      .describe("Why it's held (e.g. daily_limit, weekly_limit); null when the user paused it"),
+    resumeAt: z.union([z.string(), z.number()]).nullable().optional(),
+  })
+  .passthrough();
+
+const campaignQueueOutputSchema = z
+  .object({
+    extension: extensionStatusOutputSchema.optional(),
+    inviteCampaigns: z
+      .array(campaignViewSchema)
+      .optional()
+      .describe("Invite campaigns: the running or paused one, then the queue in order, then finished ones"),
+    messageCampaigns: z
+      .array(campaignViewSchema)
       .optional()
       .describe(
-        "'running' if started immediately, 'queued' if placed behind active campaign, 'paused', 'archived', etc.",
+        "Message campaigns, in their own queue: the active one, the queue, then finished ones. Counts: totalCount, processedCount, remainingCount, sentCount, skippedCount, failedCount, awaitingCount (invited, waiting to accept), acceptedCount, notAcceptedCount.",
       ),
-    queuePosition: z
-      .number()
+    pacing: z
+      .object({})
+      .passthrough()
       .optional()
-      .describe("Position in the outreach queue (1 = next in line)"),
-    totalLeads: z.number().optional(),
-    type: z
+      .describe("Message pacing: dailyLimit, minutesBetweenMessages, sentLast24Hours, and nextSend for the running campaign"),
+    campaign: campaignViewSchema.optional().describe("The campaign queued, fetched or changed"),
+    messages: z
+      .array(z.object({}).passthrough())
+      .optional()
+      .describe("A message campaign's people: recipient, status (queued, preparing, sent, skipped, failed, awaiting_acceptance, follow_up, not_accepted, cancelled), processedAt, error"),
+    nextCursor: z
       .string()
+      .nullable()
       .optional()
-      .describe("'message' for a message campaign"),
+      .describe("Pass as 'cursor' with action 'get' for the next page of messages"),
     skipped: z
       .array(z.object({ index: z.number(), reason: z.string() }).passthrough())
       .optional()
       .describe("Leads left out of a message campaign (by position in 'leads') and why"),
-    pacing: z
-      .object({
-        dailyLimit: z.number(),
-        minutesBetweenMessages: z.object({ min: z.number(), max: z.number() }),
-        estimatedDays: z.number().optional(),
-        sentLast24Hours: z.number().optional(),
-      })
-      .passthrough()
-      .optional()
-      .describe("How message campaigns are paced"),
+    notConnectedPolicy: z.string().optional(),
+    estimatedDays: z.number().optional(),
     warning: z.string().optional(),
-    activeCampaign: z
-      .object({
-        id: z.string(),
-        name: z.string(),
-        status: z.string(),
-        currentIndex: z.number().optional(),
-        totalCount: z.number().optional(),
-        progressPct: z.number().optional(),
-        invitedCount: z.number().optional(),
-        pendingInviteCount: z.number().optional(),
-        acceptedCount: z.number().optional(),
-        confirmedAcceptedCount: z.number().optional(),
-        inferredAcceptedCount: z.number().optional(),
-        alreadyConnectedCount: z.number().optional(),
-        messageSentCount: z.number().optional(),
-        repliedCount: z.number().optional(),
-        rateLimitPause: z
-          .object({
-            isPaused: z.boolean(),
-            resumeAt: z.string().nullable().optional(),
-            remainingMinutes: z.number().optional(),
-          })
-          .optional(),
-        stats: z
-          .object({
-            invited: z.number(),
-            accepted: z.number(),
-            messageSent: z.number(),
-            replied: z.number(),
-          })
-          .optional(),
-        latestLog: z.string().optional(),
-      })
-      .passthrough()
-      .nullable()
-      .optional()
-      .describe("Actively running campaign progress and real-time statistics"),
-    queue: z
-      .array(
-        z
-          .object({
-            id: z.string(),
-            name: z.string(),
-            queuePosition: z.number().optional(),
-            position: z.number().optional(),
-            totalLeads: z.number(),
-            status: z.string().optional(),
-            createdAt: z.string().nullable().optional(),
-          })
-          .passthrough(),
-      )
-      .optional()
-      .describe("Upcoming queued campaigns"),
-    queueCount: z.number().optional(),
-    history: z.array(z.any()).optional(),
-    messageCampaigns: z
-      .object({
-        active: z.any().nullable().optional(),
-        queue: z.array(z.any()).optional(),
-        history: z.array(z.any()).optional(),
-        pacing: z.any().optional(),
-      })
-      .passthrough()
-      .optional()
-      .describe(
-        "Message campaigns, in their own lane beside invite campaigns: the active one (sentCount DMs, connectionNoteCount notes, skippedCount, failedCount, remainingCount), those waiting, recent history, and today's pace (sentLast24Hours of dailyLimit, and nextSend: when the running campaign's next message goes)",
-      ),
-    extension: z
-      .object({
-        installed: z.boolean(),
-        active: z.boolean(),
-        chromeStoreUrl: z.string(),
-      })
-      .optional(),
-  })
-  .passthrough()
-  .describe("Result of campaign queue operations (queuing, status, or queue lifecycle management)");
-
-const linkedinMessagesOutputSchema = z
-  .object({
-    success: z.boolean().optional(),
-    messageId: z.string().optional().describe("Unique message identifier"),
-    status: z
-      .string()
-      .optional()
-      .describe("'pending' while in queue, 'sent', 'already_pending', 'skipped', or 'failed'"),
-    deliveryMethod: z
-      .string()
-      .nullable()
-      .optional()
-      .describe(
-        "'direct_message' (1st-degree connection) or 'connection_request_note' (fallback note)",
-      ),
-    recipient: z
-      .object({
-        name: z.string().optional(),
-        linkedinUrl: z.string().optional(),
-        company: z.string().optional(),
-        title: z.string().optional(),
-      })
-      .optional(),
     message: z.string().optional(),
-    warning: z.string().optional(),
-    queuedAt: z.string().optional(),
-    processedAt: z.string().nullable().optional(),
-    error: z.string().nullable().optional(),
   })
   .passthrough()
-  .describe("Result of sending a LinkedIn message or checking delivery status");
+  .describe("Campaigns: queued, listed, fetched or changed");
 
 const subscriptionCompanySchema = z
   .object({
@@ -869,7 +782,7 @@ export function registerAllTools(
         "The completed job also includes summary counts (total_engagers, reactors, commenters) and the credits charged. " +
         "Returns up to 100 people by default; pass limit for more (max 1000). Uses 1 credit per person returned (the same base rate as precept_search_leads); if the balance covers fewer people than the limit, fewer are returned. precept_check_credits shows the balance. " +
         "Runs asynchronously and returns an enrichment_id (jobId). Check progress with precept_get_job_status; these jobs usually finish within a minute, so checking every ~4 seconds works well. " +
-        "Results work well as a table (Name, Headline, Engagement, Reaction, Comment, Commented At, LinkedIn). Users often follow up by enriching people with precept_enrich_leads, messaging them with precept_linkedin_messages, or queuing them into a campaign with precept_campaign_queue.",
+        "Results work well as a table (Name, Headline, Engagement, Reaction, Comment, Commented At, LinkedIn). Users often follow up by enriching people with precept_enrich_leads, or messaging or inviting them with a campaign (precept_campaign_queue).",
       inputSchema: z.object({
         postUrl: z
           .string()
@@ -1364,7 +1277,7 @@ export function registerAllTools(
       try {
         console.log("[Tool] precept_get_extension_status starting...");
         const response = await axios.get(
-          `${PRECEPT_API_URL}/v1/campaigns/extension-status`,
+          `${PRECEPT_API_URL}/v1/extension`,
           { headers: getHeaders() },
         );
         console.log(
@@ -1383,55 +1296,44 @@ export function registerAllTools(
   server.registerTool(
     "precept_campaign_queue",
     {
-      title: "Campaign Queue",
+      title: "Campaigns",
       description:
-        "Manage LinkedIn outreach campaigns and the outreach queue. " +
-        "Two types: 'invite' (default) sends connection requests, optionally with a note; 'message' sends each lead a direct message (people not connected are invited first and messaged 12 hours after they accept). " +
-        "Message campaigns go one person at a time, 3-5 minutes apart, at most 30 a day, in their own queue beside invite campaigns. " +
+        "LinkedIn outreach campaigns, sent by the user's Precept Chrome extension while Chrome is open. " +
+        "Two types: 'invite' sends connection requests, optionally with a note; 'message' sends each lead a direct message (people not connected are invited first and messaged 12 hours after they accept, unless skipNotConnected). " +
+        "Each type has its own queue: one runs at a time, the rest wait in order. Message campaigns send one person at a time, 3-5 minutes apart, at most 30 a day. " +
         "Actions: " +
-        "- 'queue': Queue a campaign. Invite campaigns are saved as a free Connections list in Precept's Connections Hub (FIFO queue if another invite campaign is active). For type 'message', give each lead its 'message' (or a 'messageTemplate'); show the user every message and get their go-ahead first. " +
-        "- 'get_queue': Inspect running campaign progress, rate limit cooldowns, queued campaigns, and extension liveness. " +
-        "- 'pause' / 'resume': Pause active outreach or resume a paused campaign. " +
-        "- 'archive' / 'cancel': Terminate outreach and move the campaign to History; for a message campaign, unsent messages are dropped. " +
-        "- 'remove': Remove an upcoming campaign from the queue. " +
-        "For a message campaign, pass its campaignId to these actions; without one they act on the active invite campaign.",
+        "- 'queue': start a campaign (type, name, leads). For type 'message', give each lead its 'message' (or a 'messageTemplate'); show the user every message and get their go-ahead first. " +
+        "- 'get_queue': the extension's status and every campaign of both types, with progress and pacing. " +
+        "- 'get': one campaign (campaignId); for a message campaign also each person's status, 50 at a time (pass 'cursor' for more). " +
+        "- 'pause' / 'resume' / 'cancel': by campaignId; without one they act on the running or paused invite campaign. Cancelling a message campaign drops its unsent messages. " +
+        "To message one person, queue a message campaign with one lead.",
       inputSchema: z.object({
         action: z
-          .enum(["queue", "get_queue", "pause", "resume", "archive", "cancel", "remove"])
-          .describe("The campaign queue action to perform."),
+          .enum(["queue", "get_queue", "get", "pause", "resume", "cancel"])
+          .describe("What to do."),
         type: z
           .enum(["invite", "message"])
           .optional()
           .describe(
-            "Campaign type for action 'queue': 'invite' (default) sends connection requests; 'message' sends each lead a direct message.",
+            "For 'queue': 'invite' (default) sends connection requests; 'message' sends each lead a direct message.",
           ),
         name: z
           .string()
           .optional()
-          .describe("Descriptive name for the campaign and Connections list (required when action is 'queue')."),
+          .describe("Campaign name (required for 'queue'). Invite campaigns are also saved as a free Connections list under this name."),
         leads: z
           .array(leadInputSchema)
           .optional()
-          .describe("Array of leads to reach out to (required when action is 'queue')."),
-        includePersonalizedNote: z
-          .boolean()
-          .optional()
-          .describe("Whether to include a personalized message note with connection requests (for action 'queue')."),
+          .describe("People to contact (required for 'queue')."),
         noteTemplate: z
           .string()
           .optional()
-          .describe("Template for personalized connection note with variables {{firstName}}, {{name}}, {{company}}, {{title}} (for action 'queue', type 'invite')."),
+          .describe("Type 'invite': a connection note for everyone without their own 'note', with {{firstName}}, {{name}}, {{company}} and {{title}}. Omit for plain invites."),
         messageTemplate: z
           .string()
           .optional()
           .describe(
-            "Message for leads without their own 'message' (type 'message'), with variables {{firstName}}, {{name}}, {{company}}, {{title}}.",
-          ),
-        fallbackToConnectionNote: z
-          .boolean()
-          .optional()
-          .describe(
-            "Type 'message': deprecated; false is the same as skipNotConnected: true.",
+            "Type 'message': the message for leads without their own 'message', with {{firstName}}, {{name}}, {{company}} and {{title}}.",
           ),
         skipNotConnected: z
           .boolean()
@@ -1460,11 +1362,15 @@ export function registerAllTools(
         campaignId: z
           .string()
           .optional()
-          .describe("Specific campaign ID to pause, resume, cancel/archive, or remove."),
+          .describe("The campaign for 'get', 'pause', 'resume' and 'cancel' (from 'queue' or 'get_queue')."),
+        cursor: z
+          .string()
+          .optional()
+          .describe("For 'get' on a message campaign: the nextCursor from the previous page."),
       }),
       outputSchema: campaignQueueOutputSchema,
       annotations: {
-        title: "Campaign Queue",
+        title: "Campaigns",
         readOnlyHint: false,
         destructiveHint: true,
         openWorldHint: true,
@@ -1472,222 +1378,121 @@ export function registerAllTools(
     },
     async ({
       action,
+      type,
       name,
       leads,
-      includePersonalizedNote,
       noteTemplate,
-      campaignId,
-      type,
       messageTemplate,
-      fallbackToConnectionNote,
       skipNotConnected,
       sendWindow,
+      campaignId,
+      cursor,
     }) => {
+      const api = (path: string) => `${PRECEPT_API_URL}/v1${path}`;
+      const headers = { headers: getHeaders() };
+      // Message campaign ids start "mcamp_"; invite campaigns' don't
+      const kindOf = (id: string) =>
+        id.startsWith("mcamp_") ? "message-campaigns" : "invite-campaigns";
       try {
         console.log(`[Tool] precept_campaign_queue starting... action=${action}`);
+
         if (action === "get_queue") {
-          const response = await axios.get(
-            `${PRECEPT_API_URL}/v1/campaigns/queue`,
-            { headers: getHeaders() },
-          );
-          return formatResponse(response.data);
+          const [extension, invites, messages] = await Promise.all([
+            axios.get(api("/extension"), headers),
+            axios.get(api("/invite-campaigns"), headers),
+            axios.get(api("/message-campaigns"), headers),
+          ]);
+          return formatResponse({
+            extension: extension.data,
+            inviteCampaigns: invites.data?.data || [],
+            messageCampaigns: messages.data?.data || [],
+            pacing: messages.data?.pacing,
+          });
         }
 
         if (action === "queue") {
           if (!name) {
             return formatResponse({
-              success: false,
               message: "Missing required parameter 'name' for action 'queue'.",
             });
           }
           if (!Array.isArray(leads) || leads.length === 0) {
             return formatResponse({
-              success: false,
               message: "Missing required parameter 'leads' (non-empty array) for action 'queue'.",
             });
           }
-          const response = await axios.post(
-            `${PRECEPT_API_URL}/v1/campaigns/queue`,
-            type === "message"
-              ? {
-                  type,
-                  name,
-                  leads,
-                  messageTemplate,
-                  fallbackToConnectionNote,
-                  skipNotConnected,
-                  sendWindow,
-                }
-              : {
-                  name,
-                  leads,
-                  includePersonalizedNote,
-                  noteTemplate,
-                },
-            { headers: getHeaders() },
-          );
-          return formatResponse(response.data);
-        }
-
-        // Management actions: pause, resume, archive, cancel, remove
-        const response = await axios.post(
-          `${PRECEPT_API_URL}/v1/campaigns/action`,
-          { action, campaignId },
-          { headers: getHeaders() },
-        );
-        return formatResponse(response.data);
-      } catch (error) {
-        return formatError(error, `campaign queue action '${action}'`);
-      }
-    },
-  );
-
-  // ──────────────────────────────────────────
-  // 10. precept_linkedin_messages
-  // ──────────────────────────────────────────
-  server.registerTool(
-    "precept_linkedin_messages",
-    {
-      title: "LinkedIn Messaging",
-      description:
-        "Send direct LinkedIn messages and check delivery status via the Precept Chrome extension. " +
-        "Actions: " +
-        "- 'send': Send a direct message or outreach note to an individual lead via the Precept Chrome extension. " +
-        "  Sending requires the Precept Chrome extension to be active; precept_get_extension_status checks this. " +
-        "  If the lead is already a 1st-degree connection, it delivers as a direct message (DM). " +
-        "  If not connected, it automatically routes to a connection request with your message as a personalized note (capped at 200 chars). " +
-        "- 'get_status': Check the delivery status of a previously dispatched message. " +
-        "Delivery is asynchronous: 'get_status' returns 'pending' until the extension reports 'sent', 'already_pending', 'skipped' or 'failed' (with error details). " +
-        "Messages are paced to protect the user's LinkedIn account (3-5 minutes apart, at most 30 a day, shared with message campaigns), so delivery takes from about a minute to several minutes. Checking every ~15 seconds for up to about 10 minutes works well. " +
-        "For more than one person, use precept_campaign_queue with type 'message' instead.",
-      inputSchema: z.object({
-        action: z
-          .enum(["send", "get_status"])
-          .describe("The messaging action to perform: 'send' or 'get_status'."),
-        recipient: z
-          .object({
-            name: z
-              .string()
-              .describe("Full name of the recipient (e.g. 'Sarah Miller')."),
-            linkedinUrl: z
-              .string()
-              .describe(
-                "Full LinkedIn profile URL of the recipient (e.g. 'https://www.linkedin.com/in/sarahmiller').",
-              ),
-            company: z
-              .string()
-              .optional()
-              .describe("Company name of the lead (e.g. 'Stripe')."),
-            title: z
-              .string()
-              .optional()
-              .describe("Job title of the lead (e.g. 'VP of Engineering')."),
-          })
-          .optional()
-          .describe("The lead to send the message to (required when action is 'send')."),
-        message: z
-          .string()
-          .optional()
-          .describe(
-            "The message text to send (required when action is 'send'). Keep concise (ideally under 200 chars) for connection note compatibility.",
-          ),
-        fallbackToConnectionNote: z
-          .boolean()
-          .optional()
-          .default(true)
-          .describe(
-            "Whether to automatically fall back to sending a connection request with this message as a note if the lead is not a 1st-degree connection (for action 'send', default true).",
-          ),
-        messageId: z
-          .string()
-          .optional()
-          .describe("The message ID returned by 'send' to check status for (required when action is 'get_status')."),
-      }),
-      outputSchema: linkedinMessagesOutputSchema,
-      annotations: {
-        title: "LinkedIn Messaging",
-        readOnlyHint: false,
-        destructiveHint: true,
-        openWorldHint: true,
-      },
-    },
-    async ({
-      action,
-      recipient,
-      message,
-      fallbackToConnectionNote,
-      messageId,
-    }) => {
-      try {
-        console.log(`[Tool] precept_linkedin_messages starting... action=${action}`);
-        if (action === "get_status") {
-          if (!messageId) {
+          if (type === "message") {
+            const { data } = await axios.post(
+              api("/message-campaigns"),
+              {
+                name,
+                leads,
+                messageTemplate,
+                notConnected: skipNotConnected ? "skip" : "invite_first",
+                sendWindow,
+              },
+              headers,
+            );
+            const { skipped, notConnectedPolicy, estimatedDays, warning, ...campaign } = data;
             return formatResponse({
-              success: false,
-              message: "Missing required parameter 'messageId' for action 'get_status'.",
+              campaign,
+              skipped,
+              notConnectedPolicy,
+              estimatedDays,
+              ...(warning ? { warning } : {}),
             });
           }
-          const response = await axios.get(
-            `${PRECEPT_API_URL}/v1/messages/${messageId}`,
-            { headers: getHeaders() },
+          const { data } = await axios.post(
+            api("/invite-campaigns"),
+            { name, leads, noteTemplate },
+            headers,
           );
-          return formatResponse(response.data);
+          return formatResponse({ campaign: data });
         }
 
-        // action === "send"
-        if (!recipient || !message) {
+        // get, pause, resume, cancel: by id, or the running invite campaign
+        let id = campaignId;
+        if (!id) {
+          if (action === "get") {
+            return formatResponse({
+              message: "Pass a campaignId (from 'queue' or 'get_queue').",
+            });
+          }
+          const { data } = await axios.get(api("/invite-campaigns"), headers);
+          id = (data?.data || []).find(
+            (c: { status: string }) => c.status === "running" || c.status === "paused",
+          )?.id;
+          if (!id) {
+            return formatResponse({
+              message: "No invite campaign is running or paused. Pass a campaignId.",
+            });
+          }
+        }
+        const kind = kindOf(id);
+        const path = `/${kind}/${encodeURIComponent(id)}`;
+
+        if (action === "get") {
+          const { data: campaign } = await axios.get(api(path), headers);
+          if (kind === "invite-campaigns") return formatResponse({ campaign });
+          const { data: page } = await axios.get(api(`${path}/messages`), {
+            ...headers,
+            params: { limit: 50, ...(cursor ? { after: cursor } : {}) },
+          });
           return formatResponse({
-            success: false,
-            message: "Missing required parameters 'recipient' and 'message' for action 'send'.",
+            campaign,
+            messages: page?.data || [],
+            nextCursor: page?.nextCursor ?? null,
           });
         }
 
-        // Extension liveness & version check
-        try {
-          const extCheck = await axios.get(
-            `${PRECEPT_API_URL}/v1/campaigns/extension-status`,
-            { headers: getHeaders() },
-          );
-          if (extCheck.data && !extCheck.data.active) {
-            return formatResponse({
-              success: false,
-              warning: "Extension Inactive",
-              message:
-                "The Precept Chrome extension is not active. Please ensure Google Chrome is open and logged into LinkedIn so the message can be delivered.",
-            });
-          }
-          const ver = extCheck.data?.extensionVersion || "1.1.1";
-          const parts = ver.split(".").map((n: string) => parseInt(n, 10) || 0);
-          const isSupported =
-            parts[0] > 1 ||
-            (parts[0] === 1 && parts[1] > 1) ||
-            (parts[0] === 1 && parts[1] === 1 && (parts[2] || 0) >= 3);
-          if (extCheck.data?.installed && !isSupported) {
-            return formatResponse({
-              success: false,
-              warning: "Extension Update Required",
-              message: `Direct messaging requires Precept Chrome extension v1.1.3 or higher. You are currently running v${ver}. Please reload or update the extension from chrome://extensions.`,
-            });
-          }
-        } catch (extErr) {
-          console.warn(
-            "[Tool] precept_linkedin_messages extension check warning:",
-            extErr,
-          );
-        }
-
-        const response = await axios.post(
-          `${PRECEPT_API_URL}/v1/messages/send`,
-          {
-            recipient,
-            message,
-            fallbackToConnectionNote: fallbackToConnectionNote !== false,
-          },
-          { headers: getHeaders() },
+        const { data: campaign } = await axios.post(
+          api(`${path}/${action}`),
+          {},
+          headers,
         );
-        return formatResponse(response.data);
+        return formatResponse({ campaign });
       } catch (error) {
-        return formatError(error, `executing LinkedIn messaging action '${action}'`);
+        return formatError(error, `campaign action '${action}'`);
       }
     },
   );

@@ -52,9 +52,8 @@ Precept MCP Server exposes **14 specialized tools** organized across lead discov
 
 | Tool | Description |
 | :--- | :--- |
-| `precept_get_extension_status` | Checks if the user's [Precept Chrome Extension](https://chromewebstore.google.com/detail/precept/mlhpcomoechogpgbmjgpfenbmpflcfig) is installed and active. Required before launching outreach or dispatching messages. |
-| `precept_campaign_queue` | Queue discovered leads directly into automated LinkedIn outreach campaigns. Supports FIFO queue discipline, progress tracking, rate-limit safety pauses, resuming, pausing, and archiving campaigns. Runs safely in Chrome background without needing Precept or LinkedIn tabs open. |
-| `precept_linkedin_messages` | Dispatches 1-on-1 direct messages or connection request notes via LinkedIn with automated delivery status verification and error diagnostics. |
+| `precept_get_extension_status` | Checks if the user's [Precept Chrome Extension](https://chromewebstore.google.com/detail/precept/mlhpcomoechogpgbmjgpfenbmpflcfig) is installed and active. Required before launching outreach. |
+| `precept_campaign_queue` | Invite campaigns (connection requests, optionally with a note) and message campaigns (a direct message to each person; people not connected are invited first). Queue, list, check progress and each person's status, pause, resume and cancel. Sent by the Chrome extension in the background, paced to protect the LinkedIn account. To message one person, queue a campaign of one. |
 
 ### 5. Utility & System
 
