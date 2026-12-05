@@ -1437,7 +1437,25 @@ export function registerAllTools(
           .boolean()
           .optional()
           .describe(
-            "Type 'message': skip leads who aren't 1st-degree connections (default false). By default they're sent a plain invite (no note) through a linked invite campaign and get their message 12 hours after they accept; invites not accepted within 21 days are dropped.",
+            "Type 'message': skip leads who aren't 1st-degree connections (default false). By default they're sent a plain invite (no note) through a linked invite campaign and get their message 12 hours after they accept; invites not accepted within 30 days are dropped.",
+          ),
+        sendWindow: z
+          .object({
+            start: z.string().describe("24-hour start time, e.g. '08:00'."),
+            end: z
+              .string()
+              .describe("24-hour end time on the same day, at least 30 minutes after start, e.g. '10:00'."),
+            weekdaysOnly: z
+              .boolean()
+              .optional()
+              .describe("Send Monday to Friday only (default false)."),
+            timeZone: z
+              .string()
+              .describe("The user's IANA time zone, e.g. 'Europe/London'. Ask if you don't know it."),
+          })
+          .optional()
+          .describe(
+            "Type 'message': optional. Only send between these times each day, maybe weekdays only. Outside it the campaign (and the message queue behind it) waits; the usual limits still apply inside it, so a short window sends fewer a day. Omit to send whenever pacing allows.",
           ),
         campaignId: z
           .string()
@@ -1463,6 +1481,7 @@ export function registerAllTools(
       messageTemplate,
       fallbackToConnectionNote,
       skipNotConnected,
+      sendWindow,
     }) => {
       try {
         console.log(`[Tool] precept_campaign_queue starting... action=${action}`);
@@ -1497,6 +1516,7 @@ export function registerAllTools(
                   messageTemplate,
                   fallbackToConnectionNote,
                   skipNotConnected,
+                  sendWindow,
                 }
               : {
                   name,
