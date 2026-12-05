@@ -345,13 +345,7 @@ const leadInputSchema = z.object({
     .string()
     .optional()
     .describe(
-      "The direct message for this lead (message campaigns, type 'message'), as the user approved it. Up to 8000 characters; if the lead isn't a 1st-degree connection they get a connection request with their 'connectionNote' (or this message cut to 200 characters) unless skipNotConnected is true.",
-    ),
-  connectionNote: z
-    .string()
-    .optional()
-    .describe(
-      "Message campaigns: a short note (at most 200 characters) sent with a connection request if this lead isn't a 1st-degree connection, instead of the message cut down. Write one when the message is longer than 200 characters.",
+      "The direct message for this lead (message campaigns, type 'message'), as the user approved it. Up to 8000 characters; if the lead isn't a 1st-degree connection they're sent a plain invite first and get this message 12 hours after they accept, unless skipNotConnected is true.",
     ),
 });
 
@@ -1392,7 +1386,7 @@ export function registerAllTools(
       title: "Campaign Queue",
       description:
         "Manage LinkedIn outreach campaigns and the outreach queue. " +
-        "Two types: 'invite' (default) sends connection requests, optionally with a note; 'message' sends each lead a direct message (a connection note instead if not connected). " +
+        "Two types: 'invite' (default) sends connection requests, optionally with a note; 'message' sends each lead a direct message (people not connected are invited first and messaged 12 hours after they accept). " +
         "Message campaigns go one person at a time, 3-5 minutes apart, at most 30 a day, in their own queue beside invite campaigns. " +
         "Actions: " +
         "- 'queue': Queue a campaign. Invite campaigns are saved as a free Connections list in Precept's Connections Hub (FIFO queue if another invite campaign is active). For type 'message', give each lead its 'message' (or a 'messageTemplate'); show the user every message and get their go-ahead first. " +
@@ -1437,19 +1431,13 @@ export function registerAllTools(
           .boolean()
           .optional()
           .describe(
-            "Type 'message': send a connection request with a note when a lead isn't a 1st-degree connection (default true). If false, those leads are skipped. Same as skipNotConnected: true.",
+            "Type 'message': deprecated; false is the same as skipNotConnected: true.",
           ),
         skipNotConnected: z
           .boolean()
           .optional()
           .describe(
-            "Type 'message': skip leads who aren't 1st-degree connections instead of sending them a connection request with a note (default false).",
-          ),
-        connectionNoteTemplate: z
-          .string()
-          .optional()
-          .describe(
-            "Type 'message': note for connection requests to leads without their own 'connectionNote', with {{firstName}}, {{name}}, {{company}}, {{title}}. Cut to 200 characters.",
+            "Type 'message': skip leads who aren't 1st-degree connections (default false). By default they're sent a plain invite (no note) through a linked invite campaign and get their message 12 hours after they accept; invites not accepted within 21 days are dropped.",
           ),
         campaignId: z
           .string()
@@ -1475,7 +1463,6 @@ export function registerAllTools(
       messageTemplate,
       fallbackToConnectionNote,
       skipNotConnected,
-      connectionNoteTemplate,
     }) => {
       try {
         console.log(`[Tool] precept_campaign_queue starting... action=${action}`);
@@ -1510,7 +1497,6 @@ export function registerAllTools(
                   messageTemplate,
                   fallbackToConnectionNote,
                   skipNotConnected,
-                  connectionNoteTemplate,
                 }
               : {
                   name,
