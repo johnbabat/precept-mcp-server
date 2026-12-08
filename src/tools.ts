@@ -1300,7 +1300,7 @@ export function registerAllTools(
       description:
         "LinkedIn outreach campaigns, sent by the user's Precept Chrome extension while Chrome is open. " +
         "Two types: 'invite' sends connection requests, optionally with a note; 'message' sends each lead a direct message (people not connected are invited first and messaged 12 hours after they accept, unless skipNotConnected). " +
-        "Each type has its own queue: one runs at a time, the rest wait in order. Message campaigns send one person at a time, 3-5 minutes apart, at most 30 a day. " +
+        "Each type has its own queue: one runs at a time, the rest wait in order. Message campaigns send one person at a time, 1-3 minutes apart, at most 30 a day. " +
         "Actions: " +
         "- 'queue': start a campaign (type, name, leads). For type 'message', give each lead its 'message' (or a 'messageTemplate'); show the user every message and get their go-ahead first. " +
         "- 'get_queue': the extension's status and every campaign of both types, with progress and pacing. " +
