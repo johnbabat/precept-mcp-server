@@ -574,7 +574,7 @@ export function registerAllTools(
               .min(1)
               .max(5)
               .describe(
-                "1 to 5 keywords or phrases to find leads who recently engaged (posted, liked, commented) with relevant content.",
+                "1 to 5 keywords or phrases to find leads who recently posted, commented on or shared relevant content. Likes and reactions don't count.",
               ),
           })
           .optional()
