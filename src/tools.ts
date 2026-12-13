@@ -1341,6 +1341,12 @@ export function registerAllTools(
           .describe(
             "Type 'message': skip leads who aren't 1st-degree connections (default false). By default they're sent a plain invite (no note) through a linked invite campaign and get their message 12 hours after they accept; invites not accepted within 30 days are dropped.",
           ),
+        messagePeopleWhoReplied: z
+          .boolean()
+          .optional()
+          .describe(
+            "Type 'message': also message people who have ever messaged the user on LinkedIn (default false). By default they're skipped when their turn comes (shown as skipped, 'prior_conversation'), so a campaign message never lands in the middle of a real conversation; people who never replied still get it. Set true only when the user says this campaign suits people they're already talking to.",
+          ),
         sendWindow: z
           .object({
             start: z.string().describe("24-hour start time, e.g. '08:00'."),
@@ -1384,6 +1390,7 @@ export function registerAllTools(
       noteTemplate,
       messageTemplate,
       skipNotConnected,
+      messagePeopleWhoReplied,
       sendWindow,
       campaignId,
       cursor,
@@ -1429,6 +1436,7 @@ export function registerAllTools(
                 leads,
                 messageTemplate,
                 notConnected: skipNotConnected ? "skip" : "invite_first",
+                messagePeopleWhoReplied: messagePeopleWhoReplied === true,
                 sendWindow,
               },
               headers,
