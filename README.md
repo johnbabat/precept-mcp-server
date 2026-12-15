@@ -30,7 +30,7 @@ Precept MCP Server exposes **14 specialized tools** organized across lead discov
 | Tool | Description |
 | :--- | :--- |
 | `precept_search_leads` | Search and discover business leads using natural language queries (e.g. *"Marketing heads at SaaS companies in California with 50-200 employees"*). Supports optional waterfall contact enrichment (verified emails and direct dials) and AI-generated prospect profiles. |
-| `precept_get_leads_from_post_search` | Discover high-intent prospects actively posting about specific topics on LinkedIn over the past 24 hours, week, or month (`0.1 credits` per lead by default; set `findFullProfile: true`, or filter by `location`, for full profile at `1.1 credits` per lead). |
+| `precept_get_leads_from_post_search` | Discover high-intent prospects actively posting about specific topics on LinkedIn over the past 24 hours, week, or month (`0.1 credits` per lead by default; set `findFullProfile: true`, or filter by `location`, for full profile at `1.1 credits` per lead). Checks each person against your company's saved ICP by default (`aiFilter`). |
 | `precept_get_post_engagers` | Get everyone who commented on or reacted to a specific LinkedIn post from its URL, with their reaction type, comment text and comment time. 1 credit per person returned. |
 | `precept_enrich_leads` | Enrich a specific list of contacts using LinkedIn URLs or name + company details. Delivers verified emails, phone numbers, professional summary, top problems, and strategic initiatives. |
 
