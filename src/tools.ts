@@ -259,6 +259,10 @@ const jobStatusOutputSchema = z
       .any()
       .optional()
       .describe("Array of discovered lead or company objects when completed"),
+    error: z
+      .string()
+      .optional()
+      .describe("What to tell the user when the job's status is 'failed'"),
     cost: z
       .object({
         credits: z
@@ -633,7 +637,7 @@ export function registerAllTools(
       description:
         "Discover business leads and contacts directly from authors who recently published LinkedIn posts matching specific keywords. " +
         "Unlike precept_search_leads (which searches by persona query), this tool discovers leads directly from content authors without requiring a persona query. " +
-        "Each result is one post author (a lead), not a raw post. By default (findFullProfile: false, 0.1 credits per lead), each result includes full_name, first_name, last_name, linkedin, user_name, plus a post object with url, content (truncated to 2000 characters), posted_at, likes_count and comments_count. Pass findFullProfile: true (1.1 credits per lead) to also enrich full profile fields (job_title, company_name, company_domain, location, country, connections_count, followers, enrich_email / enrich_phone). findInsights adds summary, top_problems, internal_strategic_initiatives and public_appearances (1.5 credits per lead). " +
+        "Each result is one post author (a lead), not a raw post. By default (findFullProfile: false, 0.1 credits per lead), each result includes full_name, first_name, last_name, linkedin, user_name, plus a post object with url, content (truncated to 2000 characters), posted_at, likes_count and comments_count. Pass findFullProfile: true, or a location (1.1 credits per lead), to also enrich full profile fields (job_title, company_name, company_domain, location, country, connections_count, followers, enrich_email / enrich_phone). findInsights adds summary, top_problems, internal_strategic_initiatives and public_appearances (1.5 credits per lead). " +
         "Results come back in relevance order by default; pass sortBy 'likes' or 'comments' to get the most-engaged posts instead (Precept selects the top posts by that metric from a larger candidate pool, then returns them in descending order). " +
         "Results depend heavily on the timeframe (past 24 hours, week or month), so if the user hasn't said which, it's worth asking. " +
         "Short keywords of 1 to 3 words (e.g. ['SEO problem', 'struggling with SEO']) match far more posts than long sentences. " +
@@ -654,7 +658,7 @@ export function registerAllTools(
           .optional()
           .describe(
             "A clear, detailed description of what the user is searching for (e.g. 'Founders discussing AI workflow automation or marketing challenges'). " +
-              "This provides context for relevance evaluation.",
+              "It doesn't filter results: use keywords, location and exactMatch for that.",
           ),
         timeframe: z
           .enum(["24h", "day", "week", "month", "year"])
@@ -666,8 +670,8 @@ export function registerAllTools(
           .string()
           .optional()
           .describe(
-            "Optional target location/country to filter post authors by (e.g. 'United States', 'US', 'UK', 'Canada'). " +
-              "Filters authors by verified profile location/country in real-time.",
+            "Optional country or city to filter post authors by, one per search (e.g. 'United States', 'UK', 'Canada', 'London'). " +
+              "Checks each author's profile location, so it automatically includes the full profile at 1.1 credits/lead instead of 0.1. Only returned leads are charged. Authors whose location can't be confirmed are left out, so there may be fewer leads than the limit.",
           ),
         sortBy: z
           .enum(["relevance", "likes", "comments"])
@@ -685,7 +689,7 @@ export function registerAllTools(
           .boolean()
           .optional()
           .describe(
-            "When false (default, 0.1 credits/lead), returns the author's name, LinkedIn URL, username, and post directly without full profile lookup. When true (1.1 credits/lead), enriches full profile details (job_title, company_name, company_domain, location, country, connections_count, followers). Automatically enabled when findInsights or includeContactDetails is true.",
+            "When false (default, 0.1 credits/lead), returns the author's name, LinkedIn URL, username, and post directly without full profile lookup. When true (1.1 credits/lead), enriches full profile details (job_title, company_name, company_domain, location, country, connections_count, followers). Automatically enabled when location is set, or when findInsights or includeContactDetails is true.",
           ),
         limit: z
           .number()

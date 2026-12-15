@@ -128,11 +128,12 @@ This is reference information about how Precept's tools work and what they cost.
 - Discovers leads directly from authors who recently published LinkedIn posts matching keywords (without needing a persona query).
 - **Timeframe**: results depend heavily on the timeframe (\`24h\`, \`week\` or \`month\`). If the user hasn't specified one, it's worth asking.
 - **Keywords**: short keywords of 1 to 3 words (e.g. \`['SEO problem', 'struggling with SEO']\` or \`['AI workflow', 'marketing automation']\`) match far more posts than long conversational sentences (e.g. \`'looking for a new senior product designer for our fintech startup'\`).
-- **Description**: a clear \`description\` parameter explaining what the user is searching for (e.g. "Founders discussing AI workflow automation or marketing challenges"). This provides context for the search.
+- **Description**: a clear \`description\` parameter explaining what the user is searching for (e.g. "Founders discussing AI workflow automation or marketing challenges"). It doesn't filter results: use keywords, location and exactMatch for that.
+- **Location**: pass \`location\` (one country or city, e.g. \`UK\`) only when the user wants authors from a particular place. It checks each author's profile, so it automatically includes the full profile at \`1.1 credits / lead\`. Only returned leads are charged.
 - **Sorting**: \`sortBy\` is \`relevance\` (default), \`likes\` or \`comments\`. Use \`likes\`/\`comments\` when the user wants the most popular or most-discussed posts; Precept picks the top posts by that metric from a larger candidate pool and returns them in descending order. No extra cost.
 - **Returned data**: each result is a post author (lead) with a \`post\` object (\`url\`, \`content\` truncated to 2000 characters, \`posted_at\`, \`likes_count\`, \`comments_count\`). By default (\`findFullProfile: false\`), returns the author's name, LinkedIn URL, and username directly without full profile lookup. Pass \`findFullProfile: true\` to also enrich full profile fields (job title, company, domain, location, country, connections, followers, \`enrich_email\`/\`enrich_phone\`). \`findInsights\` adds summary, top problems, strategic initiatives and public appearances (and automatically includes full profile).
 - **Default Post Search (\`findFullProfile: false\`)**: \`0.1 credits / lead\` (post + name + LinkedIn URL only)
-- **With Full Profile (\`findFullProfile: true\`)**: \`+1 credit / lead\` (\`1.1 credits / lead\` total)
+- **With Full Profile (\`findFullProfile: true\`, or any \`location\`)**: \`+1 credit / lead\` (\`1.1 credits / lead\` total)
 - **With AI Insights (\`findInsights: true\`)**: \`1.5 credits / lead\` (\`1\` profile + \`0.4\` insights + \`0.1\` post)
 - **Contact discount**: when \`includeContactDetails: true\` (which automatically includes full profile), a lead where an email or phone is actually found has its 1 credit profile charge lowered to 0.5 (1.5 → 1.0 with insights). Leads with nothing found keep the full 1 credit profile charge.
 - **With Contact Details (\`includeContactDetails: true\`)**:
@@ -141,8 +142,8 @@ This is reference information about how Precept's tools work and what they cost.
   - Default / Both: \`+13 credits / lead\`
 - **Formula**:
   \`\`\`
-  Default (findFullProfile false, no insights/contacts): 0.1 credits * limit
-  With full profile / insights / contacts: (profileCost [1, or 0.5 when a contact is found] + insightsCost [0 or 0.4] + 0.1 + contactCost [0, 3, 10, or 13]) * limit
+  Default (findFullProfile false, no location/insights/contacts): 0.1 credits * limit
+  With full profile / location / insights / contacts: (profileCost [1, or 0.5 when a contact is found] + insightsCost [0 or 0.4] + 0.1 + contactCost [0, 3, 10, or 13]) * limit
   \`\`\`
 
 ### 3. Post Commenters & Reactors (\`precept_get_post_engagers\`)
