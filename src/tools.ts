@@ -670,7 +670,7 @@ export function registerAllTools(
           .string()
           .optional()
           .describe(
-            "Optional country or city to filter post authors by, one per search (e.g. 'United States', 'UK', 'Canada', 'London'). " +
+            "Country only: one country to filter post authors by, as a two-letter ISO code (e.g. 'GB', 'US', 'DE'). Never a city, state or region (e.g. not 'London', 'Texas' or 'Europe'); those are rejected. For several countries, run one search each. England, Scotland, Wales and Northern Ireland all mean 'GB'. " +
               "Checks each author's profile location, so it automatically includes the full profile at 1.1 credits/lead instead of 0.1. Only returned leads are charged. Authors whose location can't be confirmed are left out, so there may be fewer leads than the limit.",
           ),
         sortBy: z
