@@ -263,6 +263,38 @@ const jobStatusOutputSchema = z
       .string()
       .optional()
       .describe("What to tell the user when the job's status is 'failed'"),
+    search_summary: z
+      .object({
+        requested: z.number().optional().describe("The most leads asked for"),
+        returned: z.number().optional().describe("Leads returned"),
+        posts_found: z
+          .number()
+          .optional()
+          .describe("Posts LinkedIn returned for the keywords"),
+        keyword_matches: z
+          .number()
+          .optional()
+          .describe("People whose post matched the keywords"),
+        not_a_match: z
+          .number()
+          .optional()
+          .describe("People the AI filter dropped as not what was wanted"),
+        locations_checked: z
+          .number()
+          .optional()
+          .describe("People whose location was checked"),
+        outside_location: z
+          .number()
+          .optional()
+          .describe(
+            "Of those checked, people elsewhere or whose location couldn't be confirmed",
+          ),
+      })
+      .passthrough()
+      .optional()
+      .describe(
+        "Post searches only: why fewer leads than the limit came back. Use it to explain a short result.",
+      ),
     cost: z
       .object({
         credits: z
@@ -641,6 +673,8 @@ export function registerAllTools(
         "Results come back in relevance order by default; pass sortBy 'likes' or 'comments' to get the most-engaged posts instead (Precept selects the top posts by that metric from a larger candidate pool, then returns them in descending order). " +
         "Results depend heavily on the timeframe (past 24 hours, week or month), so if the user hasn't said which, it's worth asking. " +
         "Short keywords of 1 to 3 words (e.g. ['SEO problem', 'struggling with SEO']) match far more posts than long sentences. " +
+        "An AI filter (on by default) drops people who don't fit, such as sellers when the user wants buyers. limit is a maximum: the AI filter and location often leave far fewer, so tell the user this before searching. " +
+        "The finished job's search_summary says how many were dropped and why; if few came back, share it and suggest a wider location, a longer timeframe (a week or month rather than 24h) or different keywords. " +
         "Returns 30 leads by default; pass limit for more (max 1000). Uses credits (from 0.1 per lead); precept_check_credits shows the balance. " +
         "Runs asynchronously and returns an enrichment_id (jobId). Check progress with precept_get_job_status; jobs can take up to about 10 minutes, so checking every ~4 seconds for up to about 150 checks before treating a job as stalled gives the best experience, with a brief progress update to the user every minute or so. " +
         "Results work well as a table. Users often follow up by asking for more leads or for emails and phone numbers via precept_enrich_leads.",
@@ -657,8 +691,8 @@ export function registerAllTools(
           .string()
           .optional()
           .describe(
-            "A clear, detailed description of what the user is searching for (e.g. 'Founders discussing AI workflow automation or marketing challenges'). " +
-              "It doesn't filter results: use keywords, location and exactMatch for that.",
+            "Who the user wants to find, and why (e.g. 'UK small business owners asking for help with a website, not agencies selling them'). " +
+              "The AI filter uses this to understand the search, and follows it over the saved ICP if they differ, so always include it when you know what the user wants.",
           ),
         timeframe: z
           .enum(["24h", "day", "week", "month", "year"])
@@ -672,6 +706,12 @@ export function registerAllTools(
           .describe(
             "Country only: one country to filter post authors by, as a two-letter ISO code (e.g. 'GB', 'US', 'DE'). Never a city, state or region (e.g. not 'London', 'Texas' or 'Europe'); those are rejected. For several countries, run one search each. England, Scotland, Wales and Northern Ireland all mean 'GB'. " +
               "Checks each author's profile location, so it automatically includes the full profile at 1.1 credits/lead instead of 0.1. Only returned leads are charged. Authors whose location can't be confirmed are left out, so there may be fewer leads than the limit.",
+          ),
+        aiFilter: z
+          .boolean()
+          .optional()
+          .describe(
+            "Checks each person against the ideal customer profile (ICP) saved for your company in Precept, and that their post uses the keywords the way the user expects. Default: true.",
           ),
         sortBy: z
           .enum(["relevance", "likes", "comments"])
@@ -696,7 +736,7 @@ export function registerAllTools(
           .max(1000)
           .optional()
           .describe(
-            "Maximum number of leads to return (max 1000). Defaults to 30.",
+            "Maximum number of leads to return (max 1000). Defaults to 30. It's a maximum, not a target: with aiFilter or a location, expect fewer.",
           ),
         name: z
           .string()
@@ -752,6 +792,7 @@ export function registerAllTools(
         const payload = {
           ...args,
           limit: args.limit ?? DEFAULT_RESULT_LIMIT,
+          aiFilter: args.aiFilter ?? true,
           ...(args.timeframe
             ? { timeframe: args.timeframe === "day" ? "24h" : args.timeframe }
             : {}),
