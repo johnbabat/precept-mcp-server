@@ -60,6 +60,7 @@ Precept MCP Server exposes **14 specialized tools** organized across lead discov
 | Tool | Description |
 | :--- | :--- |
 | `precept_get_job_status` | Polls progress and retrieves complete structured results for any async search or enrichment job. Returns progress percentages while processing and full datasets upon completion. |
+| `precept_company_profile` | View your company's description and ideal customer profile (ICP), or update them if you're an admin. Free. |
 | `precept_check_credits` | Checks remaining account credit balance and connector version status before initiating operations. |
 | `precept_check_version` | Validates running connector version against the latest release to check if updates are available. |
 

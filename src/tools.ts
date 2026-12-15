@@ -231,6 +231,30 @@ const asyncJobInitOutputSchema = z
   .passthrough()
   .describe("Initialization response containing the jobId to poll for results");
 
+const companyProfileOutputSchema = z
+  .object({
+    company_name: z.string().optional().describe("The user's company"),
+    description: z.string().optional().describe("What the company does"),
+    icp: z
+      .string()
+      .optional()
+      .describe("Its ideal customer profile; empty if none is saved"),
+    can_edit: z
+      .boolean()
+      .optional()
+      .describe("Whether this user is an admin, who can change these"),
+    previous: z
+      .object({
+        description: z.string().optional(),
+        icp: z.string().optional(),
+      })
+      .passthrough()
+      .optional()
+      .describe("After a change: the text it replaced"),
+  })
+  .passthrough()
+  .describe("The company's description and ICP");
+
 const jobStatusOutputSchema = z
   .object({
     enrichment_id: z.string().optional().describe("The job ID"),
@@ -1260,6 +1284,69 @@ export function registerAllTools(
         });
       } catch (error) {
         return formatError(error, "checking credits");
+      }
+    },
+  );
+
+  // ──────────────────────────────────────────
+  // 6b. precept_company_profile
+  // ──────────────────────────────────────────
+  server.registerTool(
+    "precept_company_profile",
+    {
+      title: "Company Profile & ICP",
+      description:
+        "View or update the user's own company in Precept: its description and its ideal customer profile (ICP), which Precept uses to judge who is a good lead and to write outreach. " +
+        "Call it with no parameters to view them. Pass description, icp or both to change them; each replaces what's saved. " +
+        "Only the company's admins can make changes (can_edit says whether this user can), and a change applies to everyone in the company. So view the current text first, show the user the new text, and only save once they agree. " +
+        "The result of a change includes the previous text, in case they want it back. Free.",
+      inputSchema: z.object({
+        description: z
+          .string()
+          .min(1)
+          .max(5000)
+          .optional()
+          .describe(
+            "What the company does and sells. At least 200 characters works best.",
+          ),
+        icp: z
+          .string()
+          .max(2000)
+          .optional()
+          .describe(
+            "Who the company sells to: industries, company sizes, locations, buyers' job titles, and who isn't a good fit. An empty string removes it.",
+          ),
+      }),
+      outputSchema: companyProfileOutputSchema,
+      annotations: {
+        title: "Company Profile & ICP",
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ description, icp }) => {
+      const changing = description !== undefined || icp !== undefined;
+      try {
+        console.log(
+          `[Tool] precept_company_profile starting... changing=${changing}`,
+        );
+        const url = `${PRECEPT_API_URL}/v1/company-profile`;
+        const response = changing
+          ? await axios.patch(
+              url,
+              { description, icp },
+              { headers: getHeaders() },
+            )
+          : await axios.get(url, { headers: getHeaders() });
+        console.log("[Tool] precept_company_profile succeeded.");
+        return formatResponse(response.data);
+      } catch (error) {
+        return formatError(
+          error,
+          changing ? "updating company profile" : "reading company profile",
+        );
       }
     },
   );

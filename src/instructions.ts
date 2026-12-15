@@ -17,6 +17,10 @@ This is reference information about how Precept's tools work and what they cost.
 - It's helpful to tell the user the estimated cost of a large request before running it, especially when contact details (emails/phones) are involved, since these cost much more.
 - If the balance is too low, Precept automatically reduces the number of results to what the credits cover (see "Automatic credit capping").
 
+### Company profile and ICP
+- \`precept_company_profile\` shows the company's description and ideal customer profile (ICP), and lets admins change them. If no ICP is saved, offer to help write one: post search uses it to filter people.
+- It's shared by the whole company, so show the user the new text and get their OK before saving.
+
 ### Result volume
 - Lead and company searches return 30 results by default. Users can ask for more (up to 1000).
 - After showing results, users often want more results or contact details. Mentioning those options is helpful.
