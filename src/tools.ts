@@ -469,7 +469,7 @@ const campaignQueueOutputSchema = z
       .array(campaignViewSchema)
       .optional()
       .describe(
-        "Message campaigns, in their own queue: the active one, the queue, then finished ones. Counts: totalCount, processedCount, remainingCount, sentCount, skippedCount, failedCount, awaitingCount (invited, waiting to accept), acceptedCount, notAcceptedCount.",
+        "Message campaigns, in their own queue: the active one, the queue, paused ones, then finished ones. Counts: totalCount, processedCount, remainingCount, sentCount, skippedCount, failedCount, awaitingCount (invited, waiting to accept), acceptedCount, notAcceptedCount.",
       ),
     pacing: z
       .object({})
@@ -1437,7 +1437,7 @@ export function registerAllTools(
         "- 'queue': start a campaign (type, name, leads). For type 'message', give each lead its 'message' (or a 'messageTemplate'); show the user every message and get their go-ahead first. " +
         "- 'get_queue': the extension's status and every campaign of both types, with progress and pacing. " +
         "- 'get': one campaign (campaignId); for a message campaign also each person's status, 50 at a time (pass 'cursor' for more). " +
-        "- 'pause' / 'resume' / 'cancel': by campaignId; without one they act on the running or paused invite campaign. Cancelling a message campaign drops its unsent messages. " +
+        "- 'pause' / 'resume' / 'cancel': by campaignId; without one they act on the running or paused invite campaign. Pausing a message campaign lets the next one start; cancelling drops its unsent messages for good. " +
         "To message one person, queue a message campaign with one lead.",
       inputSchema: z.object({
         action: z
