@@ -238,11 +238,15 @@ const companyProfileOutputSchema = z
     icp: z
       .string()
       .optional()
-      .describe("Its ideal customer profile; empty if none is saved"),
-    can_edit: z
+      .describe(
+        "The user's own ideal customer profile; empty if they haven't saved one",
+      ),
+    can_edit_description: z
       .boolean()
       .optional()
-      .describe("Whether this user is an admin, who can change these"),
+      .describe(
+        "Whether this user is an admin, who can change the company description",
+      ),
     previous: z
       .object({
         description: z.string().optional(),
@@ -253,7 +257,7 @@ const companyProfileOutputSchema = z
       .describe("After a change: the text it replaced"),
   })
   .passthrough()
-  .describe("The company's description and ICP");
+  .describe("The company's description and the user's own ICP");
 
 const jobStatusOutputSchema = z
   .object({
@@ -1296,9 +1300,9 @@ export function registerAllTools(
     {
       title: "Company Profile & ICP",
       description:
-        "View or update the user's own company in Precept: its description and its ideal customer profile (ICP), which Precept uses to judge who is a good lead and to write outreach. " +
+        "View or update the user's company description and their own ideal customer profile (ICP), which Precept uses to judge who is a good lead and to write outreach. " +
         "Call it with no parameters to view them. Pass description, icp or both to change them; each replaces what's saved. " +
-        "Only the company's admins can make changes (can_edit says whether this user can), and a change applies to everyone in the company. So view the current text first, show the user the new text, and only save once they agree. " +
+        "The ICP is the user's own (each teammate has their own), so they can always change it. The description is the whole company's: only its admins can change it (can_edit_description says whether this user can). View the current text first, show the user the new text, and only save once they agree. " +
         "The result of a change includes the previous text, in case they want it back. Free.",
       inputSchema: z.object({
         description: z
@@ -1314,7 +1318,7 @@ export function registerAllTools(
           .max(2000)
           .optional()
           .describe(
-            "Who the company sells to: industries, company sizes, locations, buyers' job titles, and who isn't a good fit. An empty string removes it.",
+            "Who the user sells to: industries, company sizes, locations, buyers' job titles, and who isn't a good fit. An empty string removes it.",
           ),
       }),
       outputSchema: companyProfileOutputSchema,

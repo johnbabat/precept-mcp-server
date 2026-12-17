@@ -18,8 +18,8 @@ This is reference information about how Precept's tools work and what they cost.
 - If the balance is too low, Precept automatically reduces the number of results to what the credits cover (see "Automatic credit capping").
 
 ### Company profile and ICP
-- \`precept_company_profile\` shows the company's description and ideal customer profile (ICP), and lets admins change them. If no ICP is saved, offer to help write one: post search uses it to filter people.
-- It's shared by the whole company, so show the user the new text and get their OK before saving.
+- \`precept_company_profile\` shows the company's description and the user's own ideal customer profile (ICP). Anyone can change their own ICP; only admins can change the description. If no ICP is saved, offer to help write one: post search uses it to filter people.
+- Show the user the new text and get their OK before saving; a new description applies to everyone in the company.
 
 ### Result volume
 - Lead and company searches return 30 results by default. Users can ask for more (up to 1000).
