@@ -405,6 +405,10 @@ const leadInputSchema = z.object({
     .string()
     .optional()
     .describe("Custom personalized connection note specifically for this lead (invite campaigns)"),
+  messages: z
+    .array(z.string())
+    .optional()
+    .describe("Instead of 'message', to send this lead 2 to 4 messages one after another, in order."),
   message: z
     .string()
     .optional()
@@ -446,19 +450,34 @@ const extensionStatusOutputSchema = z
 const campaignViewSchema = z
   .object({
     id: z.string(),
+    type: z.enum(["invite", "message"]).optional(),
     name: z.string(),
     status: z
       .string()
       .describe(
-        "Invite campaigns: running, paused, queued, completed or archived. Message campaigns: preparing, running, paused, queued, waiting (only people waiting to accept invites left), completed or cancelled.",
+        "running, paused, queued, completed or cancelled. Message campaigns can also be preparing, or waiting (only people waiting to accept invites left).",
       ),
     queuePosition: z.number().optional().describe("Place in its queue (1 = next)"),
+    queuePaused: z
+      .boolean()
+      .optional()
+      .describe("The user paused every campaign of this type at once; nothing sends until they resume"),
     pauseReason: z
       .string()
       .nullable()
       .optional()
       .describe("Why it's held (e.g. daily_limit, weekly_limit); null when the user paused it"),
-    resumeAt: z.union([z.string(), z.number()]).nullable().optional(),
+    resumeAt: z.string().nullable().optional().describe("ISO time a held campaign carries on by itself"),
+    linkedCampaignId: z
+      .string()
+      .nullable()
+      .optional()
+      .describe("The invite campaign inviting a message campaign's people, or the message campaign an invite campaign was made for"),
+    progress: z
+      .object({})
+      .passthrough()
+      .optional()
+      .describe("Counts. Both types: total, processed, remaining, awaitingAcceptance (invited, waiting to accept), accepted, failed. Invite campaigns also: invited, alreadyConnected, messaged, replied. Message campaigns also: sent, skipped, notAccepted, priorConversation."),
   })
   .passthrough();
 
@@ -473,7 +492,7 @@ const campaignQueueOutputSchema = z
       .array(campaignViewSchema)
       .optional()
       .describe(
-        "Message campaigns, in their own queue: the active one, the queue, paused ones, then finished ones. Counts: totalCount, processedCount, remainingCount, sentCount, skippedCount, failedCount, awaitingCount (invited, waiting to accept), acceptedCount, notAcceptedCount.",
+        "Message campaigns, in their own queue: the active one, the queue, paused ones, then finished ones.",
       ),
     pacing: z
       .object({})
@@ -481,15 +500,29 @@ const campaignQueueOutputSchema = z
       .optional()
       .describe("Message pacing: dailyLimit, minutesBetweenMessages, sentLast24Hours, and nextSend for the running campaign"),
     campaign: campaignViewSchema.optional().describe("The campaign queued, fetched or changed"),
-    messages: z
+    recipients: z
       .array(z.object({}).passthrough())
       .optional()
-      .describe("A message campaign's people: recipient, status (queued, preparing, sent, skipped, failed, awaiting_acceptance, follow_up, not_accepted, cancelled), processedAt, error"),
+      .describe("Each person in the campaign: recipient (name, linkedinUrl, company, title), status, acceptedAt and error. Invite campaigns also: note, invitedAt, messagedAt, repliedAt, with status queued, invited, accepted, replied, already_connected, skipped, failed or cancelled. Message campaigns also: message, sentAt, with status preparing, queued, sent, skipped, failed, awaiting_acceptance (invited first), follow_up (accepted, message due within 12 hours), not_accepted or cancelled."),
     nextCursor: z
       .string()
       .nullable()
       .optional()
-      .describe("Pass as 'cursor' with action 'get' for the next page of messages"),
+      .describe("Pass as 'cursor' with action 'get' for the next page of people"),
+    draft: z
+      .object({
+        id: z.string(),
+        name: z.string(),
+        recipientCount: z.number().optional(),
+        reviewUrl: z.string().describe("Give the user this link: it opens the draft in Precept, where they review and launch it"),
+      })
+      .passthrough()
+      .optional()
+      .describe("The draft saved, fetched or changed. Nothing is sent until the user launches it in Precept."),
+    drafts: z
+      .array(z.object({ id: z.string(), name: z.string(), reviewUrl: z.string() }).passthrough())
+      .optional()
+      .describe("Message campaigns saved to review and launch in Precept"),
     skipped: z
       .array(z.object({ index: z.number(), reason: z.string() }).passthrough())
       .optional()
@@ -1438,14 +1471,30 @@ export function registerAllTools(
         "Two types: 'invite' sends connection requests, optionally with a note; 'message' sends each lead a direct message (people not connected are invited first and messaged 12 hours after they accept, unless skipNotConnected). " +
         "Each type has its own queue: one runs at a time, the rest wait in order. Message campaigns send one person at a time, 1-3 minutes apart, at most 30 a day. " +
         "Actions: " +
-        "- 'queue': start a campaign (type, name, leads). For type 'message', give each lead its 'message' (or a 'messageTemplate'); show the user every message and get their go-ahead first. " +
-        "- 'get_queue': the extension's status and every campaign of both types, with progress and pacing. " +
-        "- 'get': one campaign (campaignId); for a message campaign also each person's status, 50 at a time (pass 'cursor' for more). " +
+        "- 'save_draft': the usual way to set up a message campaign. Saves it (name, leads with their 'message', or a 'messageTemplate') for the user to review, edit and launch in the Precept web app; give them the reviewUrl. Nothing is sent. " +
+        "- 'queue': start a campaign straight away (type, name, leads): invite campaigns, or a message campaign when the user asks to send it from here. Show the user every message and get their go-ahead first. " +
+        "Before either, ask the user in one message how it should go out, for whatever they haven't said: the wording (one message for all, or one each), sending hours, and whether to include people they've already talked to. " +
+        "- 'edit': change what hasn't been sent. With campaignId and recipientId: that person's 'message' (or 'messages'). With campaignId alone: a message campaign's 'sendWindow'. With draftId: the draft's name, messageTemplate, sendWindow, messagePeopleWhoReplied, or some leads' own 'message'. " +
+        "- 'remove': take one person out before they're contacted (campaignId and recipientId, from 'get'). " +
+        "- 'delete_draft': delete a draft (draftId). " +
+        "- 'get_queue': the extension's status, every campaign of both types with progress and pacing, and saved drafts. " +
+        "- 'get': one campaign (campaignId) or draft (draftId) and its people, 50 at a time (pass 'cursor' for more). " +
         "- 'pause' / 'resume' / 'cancel': by campaignId; without one they act on the running or paused invite campaign. Pausing a campaign lets the next one in its queue start; cancelling a message campaign drops its unsent messages for good. " +
-        "To message one person, queue a message campaign with one lead.",
+        "The people in a campaign or draft are also saved as a free Connections list in Precept. To message one person, use one lead.",
       inputSchema: z.object({
         action: z
-          .enum(["queue", "get_queue", "get", "pause", "resume", "cancel"])
+          .enum([
+            "save_draft",
+            "queue",
+            "get_queue",
+            "get",
+            "edit",
+            "remove",
+            "delete_draft",
+            "pause",
+            "resume",
+            "cancel",
+          ])
           .describe("What to do."),
         type: z
           .enum(["invite", "message"])
@@ -1456,11 +1505,11 @@ export function registerAllTools(
         name: z
           .string()
           .optional()
-          .describe("Campaign name (required for 'queue'). Invite campaigns are also saved as a free Connections list under this name."),
+          .describe("Campaign name (required for 'queue' and 'save_draft'). Its people are also saved as a free Connections list under this name."),
         leads: z
           .array(leadInputSchema)
           .optional()
-          .describe("People to contact (required for 'queue')."),
+          .describe("People to contact (required for 'queue' and 'save_draft'). For 'edit' with a draftId: only the people whose message changes."),
         noteTemplate: z
           .string()
           .optional()
@@ -1471,11 +1520,15 @@ export function registerAllTools(
           .describe(
             "Type 'message': the message for leads without their own 'message', with {{firstName}}, {{name}}, {{company}} and {{title}}.",
           ),
+        messageTemplates: z
+          .array(z.string())
+          .optional()
+          .describe("Type 'message': instead of 'messageTemplate', 2 to 4 messages everyone gets one after another, in order."),
         skipNotConnected: z
           .boolean()
           .optional()
           .describe(
-            "Type 'message': skip leads who aren't 1st-degree connections (default false). By default they're sent a plain invite (no note) through a linked invite campaign and get their message 12 hours after they accept; invites not accepted within 30 days are dropped.",
+            "Type 'message' with 'queue': skip leads who aren't 1st-degree connections (default false; drafts always invite them first). By default they're sent a plain invite (no note) through a linked invite campaign and get their message 12 hours after they accept; invites not accepted within 30 days are dropped.",
           ),
         messagePeopleWhoReplied: z
           .boolean()
@@ -1497,18 +1550,35 @@ export function registerAllTools(
               .string()
               .describe("The user's IANA time zone, e.g. 'Europe/London'. Ask if you don't know it."),
           })
+          .nullable()
           .optional()
           .describe(
-            "Type 'message': optional. Only send between these times each day, maybe weekdays only. Outside it the campaign (and the message queue behind it) waits; the usual limits still apply inside it, so a short window sends fewer a day. Omit to send whenever pacing allows.",
+            "Type 'message': optional. Only send between these times each day, maybe weekdays only. Outside it the campaign (and the message queue behind it) waits; the usual limits still apply inside it, so a short window sends fewer a day. Omit to send whenever pacing allows; null with 'edit' removes it.",
           ),
         campaignId: z
           .string()
           .optional()
-          .describe("The campaign for 'get', 'pause', 'resume' and 'cancel' (from 'queue' or 'get_queue')."),
+          .describe("The campaign for 'get', 'edit', 'remove', 'pause', 'resume' and 'cancel' (from 'queue' or 'get_queue')."),
+        draftId: z
+          .string()
+          .optional()
+          .describe("The draft for 'get', 'edit' and 'delete_draft' (from 'save_draft' or 'get_queue')."),
+        recipientId: z
+          .string()
+          .optional()
+          .describe("The person for 'edit' and 'remove': their 'id' in the campaign's recipients, from 'get'."),
+        message: z
+          .string()
+          .optional()
+          .describe("For 'edit' with a recipientId: their new message."),
+        messages: z
+          .array(z.string())
+          .optional()
+          .describe("For 'edit' with a recipientId who gets several messages: all of them, in order."),
         cursor: z
           .string()
           .optional()
-          .describe("For 'get' on a message campaign: the nextCursor from the previous page."),
+          .describe("For 'get': the nextCursor from the previous page."),
       }),
       outputSchema: campaignQueueOutputSchema,
       annotations: {
@@ -1525,52 +1595,121 @@ export function registerAllTools(
       leads,
       noteTemplate,
       messageTemplate,
+      messageTemplates,
       skipNotConnected,
       messagePeopleWhoReplied,
       sendWindow,
       campaignId,
+      draftId,
+      recipientId,
+      message,
+      messages,
       cursor,
     }) => {
       const api = (path: string) => `${PRECEPT_API_URL}/v1${path}`;
       const headers = { headers: getHeaders() };
       // Message campaign ids start "mcamp_"; invite campaigns' don't
       const kindOf = (id: string) =>
-        id.startsWith("mcamp_") ? "message-campaigns" : "invite-campaigns";
+        id.startsWith("mcamp_") ? "campaigns/messages" : "campaigns/invites";
       try {
         console.log(`[Tool] precept_campaign_queue starting... action=${action}`);
 
         if (action === "get_queue") {
-          const [extension, invites, messages] = await Promise.all([
+          const [extension, invites, messageCampaigns, drafts] = await Promise.all([
             axios.get(api("/extension"), headers),
-            axios.get(api("/invite-campaigns"), headers),
-            axios.get(api("/message-campaigns"), headers),
+            axios.get(api("/campaigns/invites"), headers),
+            axios.get(api("/campaigns/messages"), headers),
+            axios.get(api("/campaigns/drafts"), headers),
           ]);
           return formatResponse({
             extension: extension.data,
             inviteCampaigns: invites.data?.data || [],
-            messageCampaigns: messages.data?.data || [],
-            pacing: messages.data?.pacing,
+            messageCampaigns: messageCampaigns.data?.data || [],
+            pacing: messageCampaigns.data?.pacing,
+            drafts: drafts.data?.data || [],
           });
         }
 
-        if (action === "queue") {
-          if (!name) {
-            return formatResponse({
-              message: "Missing required parameter 'name' for action 'queue'.",
-            });
+        if (draftId && ["get", "edit", "delete_draft"].includes(action)) {
+          const path = `/campaigns/drafts/${encodeURIComponent(draftId)}`;
+          if (action === "delete_draft") {
+            await axios.delete(api(path), headers);
+            return formatResponse({ message: "Draft deleted." });
           }
-          if (!Array.isArray(leads) || leads.length === 0) {
-            return formatResponse({
-              message: "Missing required parameter 'leads' (non-empty array) for action 'queue'.",
-            });
-          }
-          if (type === "message") {
-            const { data } = await axios.post(
-              api("/message-campaigns"),
+          if (action === "edit") {
+            const { data } = await axios.patch(
+              api(path),
               {
                 name,
                 leads,
                 messageTemplate,
+                messageTemplates,
+                sendWindow,
+                messagePeopleWhoReplied,
+              },
+              headers,
+            );
+            return formatResponse({ draft: data });
+          }
+          const [{ data: draft }, { data: page }] = await Promise.all([
+            axios.get(api(path), headers),
+            axios.get(api(`${path}/recipients`), {
+              ...headers,
+              params: { limit: 50, ...(cursor ? { after: cursor } : {}) },
+            }),
+          ]);
+          return formatResponse({
+            draft,
+            recipients: page?.data || [],
+            nextCursor: page?.nextCursor ?? null,
+          });
+        }
+        if (action === "delete_draft") {
+          return formatResponse({
+            message: "Pass a draftId (from 'save_draft' or 'get_queue').",
+          });
+        }
+
+        if (action === "queue" || action === "save_draft") {
+          if (!name) {
+            return formatResponse({
+              message: `Missing required parameter 'name' for action '${action}'.`,
+            });
+          }
+          if (!Array.isArray(leads) || leads.length === 0) {
+            return formatResponse({
+              message: `Missing required parameter 'leads' (non-empty array) for action '${action}'.`,
+            });
+          }
+          if (action === "save_draft") {
+            if (type === "invite") {
+              return formatResponse({
+                message: "Only message campaigns can be saved as drafts. Start an invite campaign with 'queue' once the user has approved it.",
+              });
+            }
+            const { data } = await axios.post(
+              api("/campaigns/drafts"),
+              {
+                name,
+                leads,
+                messageTemplate,
+                messageTemplates,
+                sendWindow: sendWindow ?? undefined,
+                messagePeopleWhoReplied: messagePeopleWhoReplied === true,
+              },
+              headers,
+            );
+            const { skipped, ...draft } = data;
+            return formatResponse({ draft, skipped });
+          }
+          if (type === "message") {
+            const { data } = await axios.post(
+              api("/campaigns/messages"),
+              {
+                name,
+                leads,
+                messageTemplate,
+                messageTemplates,
                 notConnected: skipNotConnected ? "skip" : "invite_first",
                 messagePeopleWhoReplied: messagePeopleWhoReplied === true,
                 sendWindow,
@@ -1587,22 +1726,25 @@ export function registerAllTools(
             });
           }
           const { data } = await axios.post(
-            api("/invite-campaigns"),
+            api("/campaigns/invites"),
             { name, leads, noteTemplate },
             headers,
           );
           return formatResponse({ campaign: data });
         }
 
-        // get, pause, resume, cancel: by id, or the running invite campaign
+        // By id; pause, resume and cancel can also mean the running invite campaign
         let id = campaignId;
         if (!id) {
-          if (action === "get") {
+          if (action === "get" || action === "edit" || action === "remove") {
             return formatResponse({
-              message: "Pass a campaignId (from 'queue' or 'get_queue').",
+              message:
+                action === "remove"
+                  ? "Pass a campaignId and recipientId (from 'get')."
+                  : "Pass a campaignId or draftId (from 'get_queue').",
             });
           }
-          const { data } = await axios.get(api("/invite-campaigns"), headers);
+          const { data } = await axios.get(api("/campaigns/invites"), headers);
           id = (data?.data || []).find(
             (c: { status: string }) => c.status === "running" || c.status === "paused",
           )?.id;
@@ -1616,17 +1758,57 @@ export function registerAllTools(
         const path = `/${kind}/${encodeURIComponent(id)}`;
 
         if (action === "get") {
-          const { data: campaign } = await axios.get(api(path), headers);
-          if (kind === "invite-campaigns") return formatResponse({ campaign });
-          const { data: page } = await axios.get(api(`${path}/messages`), {
-            ...headers,
-            params: { limit: 50, ...(cursor ? { after: cursor } : {}) },
-          });
+          const [{ data: campaign }, { data: page }] = await Promise.all([
+            axios.get(api(path), headers),
+            axios.get(api(`${path}/recipients`), {
+              ...headers,
+              params: { limit: 50, ...(cursor ? { after: cursor } : {}) },
+            }),
+          ]);
           return formatResponse({
             campaign,
-            messages: page?.data || [],
+            recipients: page?.data || [],
             nextCursor: page?.nextCursor ?? null,
           });
+        }
+
+        if (action === "remove" || action === "edit") {
+          const person = recipientId
+            ? `${path}/recipients/${encodeURIComponent(recipientId)}`
+            : null;
+          if (action === "remove") {
+            if (!person) {
+              return formatResponse({
+                message: "Pass the person's recipientId (their 'id', from 'get').",
+              });
+            }
+            const { data: campaign } = await axios.delete(api(person), headers);
+            return formatResponse({ campaign });
+          }
+          if (kind === "campaigns/invites") {
+            return formatResponse({
+              message: "An invite campaign's notes can't be changed once it's started. Remove someone with 'remove', or cancel it and start another.",
+            });
+          }
+          if (person) {
+            const { data: changed } = await axios.patch(
+              api(person),
+              { message, messages },
+              headers,
+            );
+            return formatResponse({ recipients: [changed] });
+          }
+          if (sendWindow === undefined) {
+            return formatResponse({
+              message: "Pass a recipientId and 'message' to change someone's message, or a 'sendWindow' to change when the campaign sends.",
+            });
+          }
+          const { data: campaign } = await axios.patch(
+            api(path),
+            { sendWindow },
+            headers,
+          );
+          return formatResponse({ campaign });
         }
 
         const { data: campaign } = await axios.post(

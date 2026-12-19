@@ -53,7 +53,7 @@ Precept MCP Server exposes **14 specialized tools** organized across lead discov
 | Tool | Description |
 | :--- | :--- |
 | `precept_get_extension_status` | Checks if the user's [Precept Chrome Extension](https://chromewebstore.google.com/detail/precept/mlhpcomoechogpgbmjgpfenbmpflcfig) is installed and active. Required before launching outreach. |
-| `precept_campaign_queue` | Invite campaigns (connection requests, optionally with a note) and message campaigns (a direct message to each person; people not connected are invited first). Queue, list, check progress and each person's status, pause, resume and cancel. Sent by the Chrome extension in the background, paced to protect the LinkedIn account. To message one person, queue a campaign of one. |
+| `precept_campaign_queue` | Invite campaigns (connection requests, optionally with a note) and message campaigns (a direct message to each person; people not connected are invited first). Save a message campaign as a draft to review and launch in Precept, or start one straight away; list, check progress and each person's status, change or remove anyone not yet contacted, pause, resume and cancel. Sent by the Chrome extension in the background, paced to protect the LinkedIn account. To message one person, queue a campaign of one. |
 
 ### 5. Utility & System
 
