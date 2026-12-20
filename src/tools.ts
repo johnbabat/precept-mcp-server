@@ -134,18 +134,7 @@ export const CANONICAL_DEPARTMENTS = [
 export const departmentEnum = z.enum(CANONICAL_DEPARTMENTS);
 
 export const DEPARTMENTS_DESCRIPTION =
-  "Canonical department names to find employees or insights for. Must be chosen from the enum values. " +
-  "CONCEPTUAL MAPPING: Map broad business functions to the closest canonical enum options: " +
-  "- 'Commercial', 'GTM', 'Go-to-market' -> ['Sales', 'Marketing']; " +
-  "- 'Revenue', 'BizDev' -> ['Sales', 'Finance & Accounting']; " +
-  "- 'Tech', 'Software', 'Developers' -> ['Engineering and Technical', 'Information Technology']; " +
-  "- 'AI', 'ML', 'Data Science' -> ['Data & Analytics', 'Engineering and Technical']; " +
-  "- 'People', 'Talent', 'Recruiting' -> ['Human Resources']; " +
-  "- 'Leadership', 'Management' -> ['C-Suite', 'CEO', 'COO']; " +
-  "- 'Cybersecurity', 'InfoSec' -> ['Security', 'Information Technology']; " +
-  "- 'Supply Chain' -> ['Operations', 'Logistics']. " +
-  "For bespoke or custom role titles (e.g. 'RevOps', 'DevRel', 'Full Stack Engineer'), use jobTitles instead. " +
-  "SUBSCRIPTION LIMITS: Max 5 departments and max 10 job titles per subscription.";
+  "Canonical department names from the enum (map broad functions to closest options, e.g. GTM -> Sales, Marketing; Tech -> Engineering and Technical, Information Technology; AI -> Data & Analytics; People -> Human Resources; Leadership -> C-Suite, CEO, COO). Use jobTitles for specific or custom role titles.";
 
 // Shared Zod schema for enrichments object (used in company insights and company search)
 const enrichmentsSchema = z
@@ -164,89 +153,78 @@ const enrichmentsSchema = z
       ])
       .optional()
       .describe(
-        "The type of structured enrichment to perform. " +
-          "Company-level: 'technology_stack', 'revenue', 'recent_funding'. " +
-          "Department-level (requires departments/jobTitles): 'employee_count', 'employee_count_change', 'department_ratio', 'job_posting_insights'. " +
-          "Lead-level: 'decision_makers' (finds key people by seniority), 'all_employees' (entire directory).",
+        "Enrichment type. Company-level: 'technology_stack' (+2), 'revenue' (+5), 'recent_funding' (+5). " +
+          "Role-based (requires departments or jobTitles): 'decision_makers' (+1/lead, or 0.5 + found contacts), 'employee_count' (+0.5/role), 'employee_count_change' (+0.5/role), 'department_ratio' (+0.5/role), 'job_posting_insights' (+3/role). " +
+          "Directory: 'all_employees' (+1/lead).",
       ),
     departments: z
       .array(departmentEnum)
       .max(40)
       .optional()
-      .describe(DEPARTMENTS_DESCRIPTION),
+      .describe(
+        `${DEPARTMENTS_DESCRIPTION} Combined departments + jobTitles max 40.`,
+      ),
     jobTitles: z
       .array(z.string())
       .max(40)
       .optional()
       .describe(
-        "Job titles to find employees for. Any title works (e.g. 'Software Engineer', 'VP Sales', 'Head of Marketing'). " +
-          "NOTE: The combined sum of departments and jobTitles must not exceed 40.",
+        "Specific job titles to target (e.g. 'VP Sales', 'Solutions Architect'). Combined departments + jobTitles max 40.",
       ),
     country: z
       .array(z.string())
       .optional()
       .describe(
-        "Filter decision makers by country (e.g. ['United States', 'United Kingdom']). Only applicable for decision_makers type.",
+        "Filter decision_makers by country names (e.g. ['United States', 'United Kingdom']).",
       ),
     includeContactDetails: z
       .boolean()
       .optional()
       .describe(
-        "Find verified email addresses and phone numbers for decision makers. Only applicable for decision_makers type. Adds contact enrichment cost per person found (3 credits for email per person, 10 for phone per person, or 13 for both per person). Contact details add significant cost, so enable this when the user asks for emails or phone numbers.",
+        "For decision_makers: find verified emails (+3 found) and phones (+10 found); lowers 1-credit lead base to 0.5 when a contact is found.",
       ),
     decisionMakersLimit: z
       .number()
       .optional()
-      .describe(
-        "Max number of decision makers to return per company. Defaults to 5. Only applicable for decision_makers type.",
-      ),
+      .describe("Max decision_makers per company (default 5)."),
     limitType: z
       .enum(["per_role", "overall"])
       .optional()
       .describe(
-        "How the decisionMakersLimit is applied. 'overall' (default): limit is a total maximum across all roles, searched sequentially. 'per_role': limit applies per department/job title.",
+        "How decisionMakersLimit applies: 'overall' (default, total across roles) or 'per_role' (per department/jobTitle).",
       ),
   })
   .optional()
-  .describe(
-    "Optional enrichment configuration. See Precept API docs for detailed enrichment types and costs.",
-  );
+  .describe("Optional structured company enrichment.");
 
-// Shared Zod schemas for tool outputs (enables structured JSON support and removes 'OUTPUT SCHEMA RECOMMENDED' badge in ChatGPT)
+// Shared Zod schemas for tool outputs (enables structured JSON support in MCP clients)
 const asyncJobInitOutputSchema = z
   .object({
     enrichment_id: z
       .string()
       .optional()
-      .describe("The unique job ID to poll with precept_get_job_status"),
-    message: z
-      .string()
-      .optional()
-      .describe("Status message describing the initialized job"),
+      .describe("Job ID to poll with precept_get_job_status"),
+    message: z.string().optional(),
     finalLimit: z
       .number()
       .optional()
-      .describe("Adjusted limit based on available credit balance"),
+      .describe("Credit-adjusted item limit if capped"),
   })
   .passthrough()
-  .describe("Initialization response containing the jobId to poll for results");
+  .describe("Async job initialization response");
 
 const companyProfileOutputSchema = z
   .object({
-    company_name: z.string().optional().describe("The user's company"),
-    description: z.string().optional().describe("What the company does"),
+    company_name: z.string().optional(),
+    description: z.string().optional().describe("Shared company description"),
     icp: z
       .string()
       .optional()
-      .describe(
-        "The user's own ideal customer profile; empty if they haven't saved one",
-      ),
+      .describe("The user's own saved ICP (empty if unset)"),
     can_edit_description: z
       .boolean()
       .optional()
-      .describe(
-        "Whether this user is an admin, who can change the company description",
-      ),
+      .describe("Whether this user is a company admin who can edit description"),
     previous: z
       .object({
         description: z.string().optional(),
@@ -254,198 +232,128 @@ const companyProfileOutputSchema = z
       })
       .passthrough()
       .optional()
-      .describe("After a change: the text it replaced"),
+      .describe("Previous values replaced by an update"),
   })
   .passthrough()
-  .describe("The company's description and the user's own ICP");
+  .describe("Company description and user ICP");
 
 const jobStatusOutputSchema = z
   .object({
-    enrichment_id: z.string().optional().describe("The job ID"),
+    enrichment_id: z.string().optional(),
     status: z
       .string()
       .optional()
-      .describe(
-        "Current lifecycle status of the job (e.g. 'pending', 'in_progress', 'processing', 'completed', 'failed')",
-      ),
-    name: z
-      .string()
-      .optional()
-      .describe("Readable name of the job if specified"),
+      .describe("Job lifecycle state ('pending', 'in_progress', 'processing', 'completed', 'failed')"),
+    name: z.string().optional(),
     progress: z
       .object({
-        completed: z
-          .number()
-          .optional()
-          .describe("Number of items processed so far"),
-        total: z.number().optional().describe("Total items to process"),
-        skipped: z.number().optional().describe("Number of skipped items"),
+        completed: z.number().optional(),
+        total: z.number().optional(),
+        skipped: z.number().optional(),
       })
-      .optional()
-      .describe("Progress counters while the job is still running"),
+      .optional(),
     results: z
       .any()
       .optional()
-      .describe("Array of discovered lead or company objects when completed"),
-    error: z
-      .string()
-      .optional()
-      .describe("What to tell the user when the job's status is 'failed'"),
+      .describe("Discovered lead or company records when completed"),
+    error: z.string().optional().describe("Failure message when status is 'failed'"),
     search_summary: z
       .object({
-        requested: z.number().optional().describe("The most leads asked for"),
-        returned: z.number().optional().describe("Leads returned"),
-        posts_found: z
-          .number()
-          .optional()
-          .describe("Posts LinkedIn returned for the keywords"),
-        keyword_matches: z
-          .number()
-          .optional()
-          .describe("People whose post matched the keywords"),
-        not_a_match: z
-          .number()
-          .optional()
-          .describe("People the AI filter dropped as not what was wanted"),
-        locations_checked: z
-          .number()
-          .optional()
-          .describe("People whose location was checked"),
+        requested: z.number().optional(),
+        returned: z.number().optional(),
+        posts_found: z.number().optional(),
+        keyword_matches: z.number().optional(),
+        not_a_match: z.number().optional().describe("Dropped by AI filter"),
+        locations_checked: z.number().optional(),
         outside_location: z
           .number()
           .optional()
-          .describe(
-            "Of those checked, people elsewhere or whose location couldn't be confirmed",
-          ),
+          .describe("Outside target country or unconfirmed location"),
       })
       .passthrough()
       .optional()
-      .describe(
-        "Post searches only: why fewer leads than the limit came back. Use it to explain a short result.",
-      ),
+      .describe("Post search filtering funnel explaining why fewer leads than limit returned"),
     cost: z
       .object({
-        credits: z
-          .number()
-          .optional()
-          .describe("Total credits billed for this job"),
+        credits: z.number().optional(),
         breakdown: z
           .array(
             z
               .object({
-                item: z
-                  .string()
-                  .describe(
-                    "What was charged, e.g. leads, leads_with_contact_found, insights, insights_with_contact_found, posts, post_activity, emails, phones",
-                  ),
-                count: z.number().describe("How many were charged"),
-                credits: z.number().describe("Credits for this item"),
+                item: z.string(),
+                count: z.number(),
+                credits: z.number(),
               })
               .passthrough(),
           )
-          .optional()
-          .describe("Itemised credits for lead jobs"),
+          .optional(),
       })
       .passthrough()
       .optional()
-      .describe("Credit cost summary"),
-    phones_found: z
-      .number()
-      .optional()
-      .describe("Total phone numbers successfully found"),
-    emails_found: z
-      .number()
-      .optional()
-      .describe("Total email addresses successfully found"),
+      .describe("Credits billed and itemised breakdown"),
+    phones_found: z.number().optional(),
+    emails_found: z.number().optional(),
   })
   .passthrough()
-  .describe("Job status and full data results when completed");
+  .describe("Job status, progress, cost, and results");
 
 const checkCreditsOutputSchema = z
   .object({
-    credits: z
-      .number()
-      .optional()
-      .describe("Available credit balance for this account"),
+    credits: z.number().optional().describe("Available account credits"),
     versionStatus: z
       .object({
-        serverVersion: z
-          .string()
-          .optional()
-          .describe("Currently running MCP server version"),
-        status: z.string().optional().describe("Server status code"),
-        message: z.string().optional().describe("Status message"),
+        serverVersion: z.string().optional(),
+        status: z.string().optional(),
+        message: z.string().optional(),
       })
-      .optional()
-      .describe("MCP server version status"),
+      .optional(),
   })
   .passthrough()
-  .describe("Current available credit balance and version status");
+  .describe("Credit balance and MCP server version");
 
 const checkVersionOutputSchema = z
   .object({
-    serverVersion: z
-      .string()
-      .optional()
-      .describe("Currently running MCP server version"),
-    status: z.string().optional().describe("Server status code"),
-    message: z.string().optional().describe("Status message"),
+    serverVersion: z.string().optional(),
+    status: z.string().optional(),
+    message: z.string().optional(),
   })
   .passthrough()
-  .describe("MCP server version status");
+  .describe("Running MCP server version");
 
 const leadInputSchema = z.object({
-  linkedinUrl: z.string().describe("LinkedIn profile URL of the lead"),
-  name: z.string().optional().describe("Full name of the lead"),
+  linkedinUrl: z.string().describe("LinkedIn profile URL"),
+  name: z.string().optional(),
   firstName: z.string().optional(),
   lastName: z.string().optional(),
-  company: z.string().optional().describe("Company or employer name"),
-  title: z.string().optional().describe("Job title"),
+  company: z.string().optional(),
+  title: z.string().optional(),
   note: z
     .string()
     .optional()
-    .describe("Custom personalized connection note specifically for this lead (invite campaigns)"),
+    .describe("Personalized connection note for this lead (invite campaigns, max 300 chars)"),
   messages: z
     .array(z.string())
     .optional()
-    .describe("Instead of 'message', to send this lead 2 to 4 messages one after another, in order."),
+    .describe("2 to 4 sequential direct messages for this lead (instead of 'message')"),
   message: z
     .string()
     .optional()
-    .describe(
-      "The direct message for this lead (message campaigns, type 'message'), as the user approved it. Up to 8000 characters; if the lead isn't a 1st-degree connection they're sent a plain invite first and get this message 12 hours after they accept, unless skipNotConnected is true.",
-    ),
+    .describe("Approved direct message for this lead (message campaigns, up to 8000 chars)"),
 });
 
 const extensionStatusOutputSchema = z
   .object({
-    installed: z
-      .boolean()
-      .describe("Whether the Precept Chrome extension is installed"),
+    installed: z.boolean(),
     active: z
       .boolean()
-      .describe(
-        "Whether the extension has communicated with Precept recently (<10 min)",
-      ),
-    lastSeenAt: z
-      .string()
-      .nullable()
-      .optional()
-      .describe("ISO timestamp of the last extension heartbeat check-in"),
-    version: z
-      .string()
-      .nullable()
-      .optional()
-      .describe("Installed version of the Chrome extension"),
-    chromeStoreUrl: z
-      .string()
-      .describe("Direct Chrome Web Store URL to install the extension"),
-    message: z
-      .string()
-      .describe("Human-readable status summary and next action instructions"),
+      .describe("Checked in with Precept within the last 10 minutes"),
+    lastSeenAt: z.string().nullable().optional(),
+    version: z.string().nullable().optional(),
+    chromeStoreUrl: z.string(),
+    message: z.string(),
   })
   .passthrough()
-  .describe("Status of the user's Precept Chrome extension");
+  .describe("Precept Chrome extension status");
 
 const campaignViewSchema = z
   .object({
@@ -454,104 +362,84 @@ const campaignViewSchema = z
     name: z.string(),
     status: z
       .string()
-      .describe(
-        "running, paused, queued, completed or cancelled. Message campaigns can also be preparing, or waiting (only people waiting to accept invites left).",
-      ),
-    queuePosition: z.number().optional().describe("Place in its queue (1 = next)"),
+      .describe("running, paused, queued, completed, cancelled (plus preparing or waiting for message campaigns)"),
+    queuePosition: z.number().optional(),
     queuePaused: z
       .boolean()
       .optional()
-      .describe("The user paused every campaign of this type at once; nothing sends until they resume"),
-    pauseReason: z
-      .string()
-      .nullable()
-      .optional()
-      .describe("Why it's held (e.g. daily_limit, weekly_limit); null when the user paused it"),
-    resumeAt: z.string().nullable().optional().describe("ISO time a held campaign carries on by itself"),
-    linkedCampaignId: z
-      .string()
-      .nullable()
-      .optional()
-      .describe("The invite campaign inviting a message campaign's people, or the message campaign an invite campaign was made for"),
-    progress: z
-      .object({})
-      .passthrough()
-      .optional()
-      .describe("Counts. Both types: total, processed, remaining, awaitingAcceptance (invited, waiting to accept), accepted, failed. Invite campaigns also: invited, alreadyConnected, messaged, replied. Message campaigns also: sent, skipped, notAccepted, priorConversation."),
+      .describe("Entire queue of this type is paused by the user"),
+    pauseReason: z.string().nullable().optional(),
+    resumeAt: z.string().nullable().optional(),
+    linkedCampaignId: z.string().nullable().optional(),
+    progress: z.object({}).passthrough().optional(),
   })
   .passthrough();
 
 const campaignQueueOutputSchema = z
   .object({
     extension: extensionStatusOutputSchema.optional(),
-    inviteCampaigns: z
-      .array(campaignViewSchema)
-      .optional()
-      .describe("Invite campaigns: the one at the top of the queue, then the queue in order, then paused ones, then finished ones"),
-    messageCampaigns: z
-      .array(campaignViewSchema)
-      .optional()
-      .describe(
-        "Message campaigns, in their own queue: the active one, the queue, paused ones, then finished ones.",
-      ),
+    inviteCampaigns: z.array(campaignViewSchema).optional(),
+    messageCampaigns: z.array(campaignViewSchema).optional(),
     pacing: z
       .object({})
       .passthrough()
       .optional()
-      .describe("Message pacing: dailyLimit, minutesBetweenMessages, sentLast24Hours, and nextSend for the running campaign"),
-    campaign: campaignViewSchema.optional().describe("The campaign queued, fetched or changed"),
+      .describe("Message queue pacing rules (dailyLimit, minutesBetweenMessages)"),
+    campaign: campaignViewSchema
+      .optional()
+      .describe("Target campaign (includes live pacing.sentLast24Hours and pacing.nextSend on active message campaign)"),
     recipients: z
       .array(z.object({}).passthrough())
       .optional()
-      .describe("Each person in the campaign: recipient (name, linkedinUrl, company, title), status, acceptedAt and error. Invite campaigns also: note, invitedAt, messagedAt, repliedAt, with status queued, invited, accepted, replied, already_connected, skipped, failed or cancelled. Message campaigns also: message, sentAt, with status preparing, queued, sent, skipped, failed, awaiting_acceptance (invited first), follow_up (accepted, message due within 12 hours), not_accepted or cancelled."),
+      .describe("Paginated campaign or draft recipients with delivery status and message/note details"),
     nextCursor: z
       .string()
       .nullable()
       .optional()
-      .describe("Pass as 'cursor' with action 'get' for the next page of people"),
+      .describe("Pass as 'cursor' to 'get' for the next page"),
     draft: z
       .object({
         id: z.string(),
         name: z.string(),
         recipientCount: z.number().optional(),
-        reviewUrl: z.string().describe("Give the user this link: it opens the draft in Precept, where they review and launch it"),
+        reviewUrl: z
+          .string()
+          .describe("URL to review, optionally add voice notes, and launch the draft in Precept"),
       })
       .passthrough()
-      .optional()
-      .describe("The draft saved, fetched or changed. Nothing is sent until the user launches it in Precept."),
+      .optional(),
     drafts: z
-      .array(z.object({ id: z.string(), name: z.string(), reviewUrl: z.string() }).passthrough())
-      .optional()
-      .describe("Message campaigns saved to review and launch in Precept"),
+      .array(
+        z
+          .object({ id: z.string(), name: z.string(), reviewUrl: z.string() })
+          .passthrough(),
+      )
+      .optional(),
     skipped: z
       .array(z.object({ index: z.number(), reason: z.string() }).passthrough())
       .optional()
-      .describe("Leads left out of a message campaign (by position in 'leads') and why"),
+      .describe("Leads excluded from the campaign/draft and reason"),
     notConnectedPolicy: z.string().optional(),
     estimatedDays: z.number().optional(),
     warning: z.string().optional(),
     message: z.string().optional(),
   })
   .passthrough()
-  .describe("Campaigns: queued, listed, fetched or changed");
+  .describe("Campaign or draft operation result");
 
 const subscriptionCompanySchema = z
   .object({
-    companyName: z.string().describe("Name of the company."),
+    companyName: z.string().describe("Company name"),
     companyWebsite: z
       .string()
       .optional()
-      .describe(
-        "Official company website domain or URL (e.g. 'stripe.com'). Recommended for accurate matching.",
-      ),
+      .describe("Company website domain or URL (e.g. 'stripe.com')"),
     companyLinkedin: z
       .string()
       .optional()
-      .describe(
-        "Company LinkedIn URL (e.g. 'https://linkedin.com/company/stripe').",
-      ),
+      .describe("Company LinkedIn URL (e.g. 'https://linkedin.com/company/stripe')"),
   })
-  .describe("Company to monitor for job postings.");
+  .describe("Target company (requires at least companyWebsite or companyLinkedin)");
 
 const jobPostingSubscriptionsOutputSchema = z
   .object({
@@ -566,16 +454,16 @@ const jobPostingSubscriptionsOutputSchema = z
     frequencyDays: z.number().optional(),
     nextRunAt: z.number().optional(),
     droppedCompanies: z.array(z.any()).optional(),
-    subscription: z.any().optional().describe("Detailed subscription configuration and latest run stats"),
-    subscriptions: z
-      .array(z.any())
+    subscription: z.any().optional(),
+    subscriptions: z.array(z.any()).optional(),
+    count: z.number().optional(),
+    latestResult: z
+      .any()
       .optional()
-      .describe("List of all job posting subscriptions (when action is 'list')"),
-    count: z.number().optional().describe("Count of subscriptions returned"),
-    latestResult: z.any().optional().describe("Most recently discovered job postings and decision makers"),
+      .describe("Latest discovered job postings and decision makers"),
   })
   .passthrough()
-  .describe("Result of job posting subscription operations (create, get, update, list, delete)");
+  .describe("Job posting subscription result");
 
 const leadSubscriptionsOutputSchema = z
   .object({
@@ -586,28 +474,22 @@ const leadSubscriptionsOutputSchema = z
     status: z.string().optional(),
     frequencyDays: z.number().optional(),
     leadsCount: z.number().optional(),
-    totalOrgSubscribedLeads: z
-      .number()
-      .optional()
-      .describe("Total actively subscribed leads across all subscriptions for the organization (max 150)"),
+    totalOrgSubscribedLeads: z.number().optional(),
     maxOrgSubscribedLeads: z.number().optional(),
     totalSubscribedLeads: z.number().optional(),
     maxAllowedLeads: z.number().optional(),
     nextRunAt: z.number().optional(),
     droppedLeads: z.array(z.any()).optional(),
-    subscription: z.any().optional().describe("Detailed lead subscription configuration"),
-    subscriptions: z
-      .array(z.any())
-      .optional()
-      .describe("List of all lead signal subscriptions (when action is 'list')"),
-    count: z.number().optional().describe("Count of lead subscriptions returned"),
+    subscription: z.any().optional(),
+    subscriptions: z.array(z.any()).optional(),
+    count: z.number().optional(),
     latestResult: z
       .any()
       .optional()
-      .describe("Latest detected signals including job/role changes, relevant LinkedIn posts, relevant comments, and AI-generated outreach templates"),
+      .describe("Latest detected job/title changes, relevant posts/comments, and outreach templates"),
   })
   .passthrough()
-  .describe("Result of lead signal subscription operations (create, get, update, list, delete)");
+  .describe("Lead signal subscription result");
 
 export function registerAllTools(
   server: McpServer,
@@ -621,47 +503,41 @@ export function registerAllTools(
     {
       title: "Search Leads",
       description:
-        "Search and discover business leads/contacts using natural language queries. " +
-        "Finds people matching your ideal customer profile and can enrich them with verified contact details and AI-powered insights. " +
-        "Returns 30 leads by default; pass limit for more (max 1000). Uses credits (from 1 per lead, more with insights or contact details); precept_check_credits shows the balance. " +
-        "Runs asynchronously and returns an enrichment_id (jobId). Check progress with precept_get_job_status; jobs can take up to about 10 minutes, so checking every ~4 seconds for up to about 150 checks before treating a job as stalled gives the best experience, with a brief progress update to the user every minute or so. " +
-        "Results work well as a table. Users often follow up by asking for more leads or for emails and phone numbers via precept_enrich_leads.",
+        "Search business leads/contacts using a natural language persona query, with optional AI insights, LinkedIn post-interaction signal filtering, and verified contact details. " +
+        "Returns 30 leads by default (max 1000). Costs 1 credit/lead base (0.5 when a contact is found) + optional insights/signal/contacts. " +
+        "Async job: poll the returned enrichment_id with precept_get_job_status.",
       inputSchema: z.object({
         query: z
           .string()
           .describe(
-            "Natural language search query describing the target persona and company (e.g. 'Marketing heads at SaaS companies in California', 'CTOs at fintech startups in London with 50-200 employees').",
+            "Natural language persona and company query (e.g. 'Marketing heads at SaaS companies in California', 'CTOs at London fintech startups with 50-200 employees').",
           ),
         limit: z
           .number()
           .max(1000)
           .optional()
-          .describe(
-            "Maximum number of leads to return (max 1000). Defaults to 30.",
-          ),
+          .describe("Max leads to return (default 30, max 1000)."),
         name: z
           .string()
           .optional()
-          .describe(
-            "A readable name for this enrichment job, used for searching on the Precept dashboard.",
-          ),
+          .describe("Readable job name for the Precept dashboard."),
         enrichType: z
           .array(z.enum(["emails", "phones"]))
           .optional()
           .describe(
-            "Type of contact details to find. Options: 'emails' (+3 credits/lead), 'phones' (+10 credits/lead). Default: both (+13 credits/lead). Only used when includeContactDetails is true.",
+            "Contact types when includeContactDetails is true: 'emails' (+3 credits found), 'phones' (+10 credits found). Default: both.",
           ),
         findInsights: z
           .boolean()
           .optional()
           .describe(
-            "Generate AI insights for each lead including professional summary, top problems, internal strategic initiatives, and public appearances. Costs 1.4 credits per lead if true, 1 credit if false. Default: false.",
+            "Include AI insights (summary, top problems, strategic initiatives, public appearances) for +0.4 credits/lead. Default: false.",
           ),
         includeContactDetails: z
           .boolean()
           .optional()
           .describe(
-            "Whether to find and verify email addresses and phone numbers for each discovered lead. Enables waterfall search across 140+ data providers (+3 credits for email per lead, +10 for phone per lead, or +13 for both per lead). Increases processing time significantly for phone numbers. Contact details add significant cost, so enable this when the user asks for emails or phone numbers.",
+            "Find verified emails (+3 found) and phones (+10 found); lowers 1-credit profile base to 0.5 when a contact is found. Phone lookup increases runtime. Default: false.",
           ),
         signal: z
           .object({
@@ -671,26 +547,24 @@ export function registerAllTools(
               .min(1)
               .max(5)
               .describe(
-                "1 to 5 keywords or phrases to find leads who recently posted, commented on or shared relevant content. Likes and reactions don't count.",
+                "1-5 keywords/phrases matching posts the lead recently published, commented on, or shared (likes/reactions excluded).",
               ),
           })
           .optional()
           .describe(
-            "Optional LinkedIn activity signal for filtering persona search. Finds leads matching your query who recently engaged with relevant posts. Adds +0.5 credits per lead. (For discovering leads directly from post authors matching keywords without a persona query, use precept_get_leads_from_post_search).",
+            "Filter persona results for leads who recently engaged with matching LinkedIn posts (+0.5 credits/lead). To discover post authors directly without a persona query, use precept_get_leads_from_post_search.",
           ),
         webhookUrl: z
           .string()
           .url()
           .optional()
           .describe(
-            "Optional webhook URL to receive enrichment results. NOTE: NOT needed for MCP assistant workflows. You can omit this and use precept_get_job_status with the returned enrichment_id to fetch the results directly.",
+            "Optional webhook URL for async result delivery (omit when polling precept_get_job_status).",
           ),
         streamingResults: z
           .boolean()
           .optional()
-          .describe(
-            "Optional. When true (and webhookUrl is provided), contact results are progressively streamed to the webhook as each lead is enriched. NOT needed when polling with precept_get_job_status.",
-          ),
+          .describe("Stream contacts progressively to webhookUrl as enriched."),
       }),
       outputSchema: asyncJobInitOutputSchema,
       annotations: {
@@ -728,114 +602,101 @@ export function registerAllTools(
     {
       title: "Leads from LinkedIn Posts",
       description:
-        "Discover business leads and contacts directly from authors who recently published LinkedIn posts matching specific keywords. " +
-        "Unlike precept_search_leads (which searches by persona query), this tool discovers leads directly from content authors without requiring a persona query. " +
-        "Each result is one post author (a lead), not a raw post. By default (findFullProfile: false, 0.1 credits per lead), each result includes full_name, first_name, last_name, linkedin, user_name, plus a post object with url, content (truncated to 2000 characters), posted_at, likes_count and comments_count. Pass findFullProfile: true, or a location (1.1 credits per lead), to also enrich full profile fields (job_title, company_name, company_domain, location, country, connections_count, followers, enrich_email / enrich_phone). findInsights adds summary, top_problems, internal_strategic_initiatives and public_appearances (1.5 credits per lead). " +
-        "Results come back in relevance order by default; pass sortBy 'likes' or 'comments' to get the most-engaged posts instead (Precept selects the top posts by that metric from a larger candidate pool, then returns them in descending order). " +
-        "Results depend heavily on the timeframe (past 24 hours, week or month), so if the user hasn't said which, it's worth asking. " +
-        "Short keywords of 1 to 3 words (e.g. ['SEO problem', 'struggling with SEO']) match far more posts than long sentences. " +
-        "An AI filter (on by default) drops people who don't fit, such as sellers when the user wants buyers. limit is a maximum: the AI filter and location often leave far fewer, so tell the user this before searching. " +
-        "The finished job's search_summary says how many were dropped and why; if few came back, share it and suggest a wider location, a longer timeframe (a week or month rather than 24h) or different keywords. " +
-        "Returns 30 leads by default; pass limit for more (max 1000). Uses credits (from 0.1 per lead); precept_check_credits shows the balance. " +
-        "Runs asynchronously and returns an enrichment_id (jobId). Check progress with precept_get_job_status; jobs can take up to about 10 minutes, so checking every ~4 seconds for up to about 150 checks before treating a job as stalled gives the best experience, with a brief progress update to the user every minute or so. " +
-        "Results work well as a table. Users often follow up by asking for more leads or for emails and phone numbers via precept_enrich_leads.",
+        "Discover leads directly from authors of recent LinkedIn posts matching keywords (no persona query needed). " +
+        "Returns one row per author with a post object (url, content up to 2000 chars, posted_at, likes_count, comments_count). " +
+        "Costs 0.1 credits/lead by default (author name, LinkedIn URL, post), or +1 credit/lead with full profile (1.1 total; 1.5 with insights). " +
+        "limit (default 30, max 1000) is an upper bound: AI and country filtering often return fewer, and completed jobs include search_summary explaining why. " +
+        "Async job: poll enrichment_id with precept_get_job_status.",
       inputSchema: z.object({
         keywords: z
           .array(z.string())
           .min(1)
           .max(5)
           .describe(
-            "1 to 5 concise keywords or phrases to search LinkedIn posts for (e.g. ['SEO problem', 'struggling with SEO'] or ['AI workflow', 'marketing automation']). " +
-              "Keep phrases short (1-3 words) to maximize search recall. Avoid full sentences or conversational filler.",
+            "1-5 concise keywords or 1-3 word phrases to match LinkedIn posts (e.g. ['SEO problem', 'struggling with SEO']). Short phrases match far more posts than full sentences.",
           ),
         description: z
           .string()
           .optional()
           .describe(
-            "Who the user wants to find, and why (e.g. 'UK small business owners asking for help with a website, not agencies selling them'). " +
-              "The AI filter uses this to understand the search, and follows it over the saved ICP if they differ, so always include it when you know what the user wants.",
+            "Who the user wants to find and why (e.g. 'UK small business owners asking for website help, not agencies selling them'). Used by aiFilter and overrides the saved ICP if they differ.",
           ),
         timeframe: z
           .enum(["24h", "day", "week", "month", "year"])
           .optional()
           .describe(
-            "Timeframe of LinkedIn posts to search: '24h' (past 24 hours), 'week' (past week), 'month' (past month), or 'year' (past year). 'day' is also accepted for backward compatibility.",
+            "Post recency window: '24h' ('day' alias), 'week', 'month' (default), or 'year'. Results vary heavily by timeframe ('24h' is narrow; ask if unspecified).",
           ),
         location: z
           .string()
           .optional()
           .describe(
-            "Country only: one country to filter post authors by, as a two-letter ISO code (e.g. 'GB', 'US', 'DE'). Never a city, state or region (e.g. not 'London', 'Texas' or 'Europe'); those are rejected. For several countries, run one search each. England, Scotland, Wales and Northern Ireland all mean 'GB'. " +
-              "Checks each author's profile location, so it automatically includes the full profile at 1.1 credits/lead instead of 0.1. Only returned leads are charged. Authors whose location can't be confirmed are left out, so there may be fewer leads than the limit.",
+            "Single two-letter ISO country code for post authors (e.g. 'GB', 'US', 'DE'; UK nations use 'GB'). Cities, states, and regions are rejected. Auto-enables full profile (1.1 credits/lead returned) and excludes authors whose country cannot be confirmed.",
           ),
         aiFilter: z
           .boolean()
           .optional()
           .describe(
-            "Checks each person against the ideal customer profile (ICP) saved for your company in Precept, and that their post uses the keywords the way the user expects. Default: true.",
+            "Filter authors against description (or the user's own saved ICP in Precept) and keyword intent. Free; default: true.",
           ),
         sortBy: z
           .enum(["relevance", "likes", "comments"])
           .optional()
           .describe(
-            "How to rank posts: 'relevance' (default), 'likes' (most-liked posts first) or 'comments' (most-commented posts first). Sorting by likes/comments picks the top posts by that metric from a larger candidate pool, so it changes which leads are returned, not just their order. No extra cost.",
+            "Rank posts by 'relevance' (default), 'likes', or 'comments' (picks top-engaged posts from a larger candidate pool).",
           ),
         exactMatch: z
           .boolean()
           .optional()
           .describe(
-            "When true, requires the literal keyword or phrase (without singular/plural stemming) to appear directly in post.content. Default: false.",
+            "Require literal keyword/phrase match in post.content without stemming. Default: false.",
           ),
         findFullProfile: z
           .boolean()
           .optional()
           .describe(
-            "When false (default, 0.1 credits/lead), returns the author's name, LinkedIn URL, username, and post directly without full profile lookup. When true (1.1 credits/lead), enriches full profile details (job_title, company_name, company_domain, location, country, connections_count, followers). Automatically enabled when location is set, or when findInsights or includeContactDetails is true.",
+            "Enrich full profile fields (job_title, company_name, company_domain, location, country, connections_count, followers) for +1 credit/lead (1.1 total). Auto-enabled by location, findInsights, or includeContactDetails. Default: false.",
           ),
         limit: z
           .number()
           .max(1000)
           .optional()
           .describe(
-            "Maximum number of leads to return (max 1000). Defaults to 30. It's a maximum, not a target: with aiFilter or a location, expect fewer.",
+            "Maximum leads to return (default 30, max 1000; upper bound after aiFilter/location).",
           ),
         name: z
           .string()
           .optional()
-          .describe(
-            "A readable name for this enrichment job, used for searching on the Precept dashboard.",
-          ),
+          .describe("Readable job name for the Precept dashboard."),
         enrichType: z
           .array(z.enum(["emails", "phones"]))
           .optional()
           .describe(
-            "Type of contact details to find. Options: 'emails' (+3 credits/lead), 'phones' (+10 credits/lead). Default: both (+13 credits/lead). Only used when includeContactDetails is true.",
+            "Contact types when includeContactDetails is true: 'emails' (+3 credits found), 'phones' (+10 credits found). Default: both.",
           ),
         findInsights: z
           .boolean()
           .optional()
           .describe(
-            "Generate AI insights for each lead including professional summary, top problems, internal strategic initiatives, and public appearances (automatically enables full profile lookup). Costs 1.5 credits per lead if true (1 profile + 0.4 insights + 0.1 post). Default: false.",
+            "Include AI insights (summary, top problems, strategic initiatives, public appearances; auto-enables full profile) for 1.5 credits/lead total. Default: false.",
           ),
         includeContactDetails: z
           .boolean()
           .optional()
           .describe(
-            "Whether to find and verify email addresses and phone numbers for discovered authors. Adds +3 credits for email, +10 for phone (or +13 for both) per person. Contact details add significant cost, so enable this when the user asks for emails or phone numbers.",
+            "Find verified emails (+3 found) and phones (+10 found); auto-enables full profile and lowers 1-credit profile base to 0.5 when a contact is found. Default: false.",
           ),
         webhookUrl: z
           .string()
           .url()
           .optional()
           .describe(
-            "Optional webhook URL to receive enrichment results. NOTE: NOT needed for MCP assistant workflows. You can omit this and use precept_get_job_status with the returned enrichment_id to fetch the results directly.",
+            "Optional webhook URL for async result delivery (omit when polling precept_get_job_status).",
           ),
         streamingResults: z
           .boolean()
           .optional()
-          .describe(
-            "Optional. When true (and webhookUrl is provided), contact results are progressively streamed to the webhook as each lead is enriched.",
-          ),
+          .describe("Stream contacts progressively to webhookUrl as enriched."),
       }),
       outputSchema: asyncJobInitOutputSchema,
       annotations: {
@@ -881,26 +742,21 @@ export function registerAllTools(
     {
       title: "Post Commenters & Reactors",
       description:
-        "Find the people who commented on and/or reacted to (liked, celebrated, etc.) a specific LinkedIn post, from its URL. " +
-        "Use this when the user already has a post in mind; to discover posts by topic, use precept_get_leads_from_post_search instead. " +
-        "Each result is one person, with their reaction and comment merged into one row: full_name, headline, linkedin (profile URL), user_name, profile_picture, profile_type ('individual' or 'organization'), engagement_types (['reaction'], ['comment'] or both), reaction_type (LinkedIn's names: LIKE = Like, PRAISE = Celebrate, APPRECIATION = Support, EMPATHY = Love, INTEREST = Insightful, ENTERTAINMENT = Funny; null if they only commented), comment_text, commented_at (ISO timestamp), comment_reply_count and is_comment_reply (comment fields are null for people who only reacted; LinkedIn doesn't expose when a reaction was made). " +
-        "Commenters are listed first, then reactors. People who only reacted often have an ID-style profile URL (linkedin.com/in/ACoAA...) instead of a public username; it still opens their profile. " +
-        "The completed job also includes summary counts (total_engagers, reactors, commenters) and the credits charged. " +
-        "Returns up to 100 people by default; pass limit for more (max 1000). Uses 1 credit per person returned (the same base rate as precept_search_leads); if the balance covers fewer people than the limit, fewer are returned. precept_check_credits shows the balance. " +
-        "Runs asynchronously and returns an enrichment_id (jobId). Check progress with precept_get_job_status; these jobs usually finish within a minute, so checking every ~4 seconds works well. " +
-        "Results work well as a table (Name, Headline, Engagement, Reaction, Comment, Commented At, LinkedIn). Users often follow up by enriching people with precept_enrich_leads, or messaging or inviting them with a campaign (precept_campaign_queue).",
+        "Find people who commented on and/or reacted to a specific LinkedIn post URL (commenters listed first, then reactors, merged to one row per person with headline, LinkedIn URL, reaction_type, comment_text, commented_at, plus summary counts). " +
+        "Costs 1 credit per person returned (default limit 100, max 1000). Use precept_get_leads_from_post_search to find posts by topic. " +
+        "Async job (usually finishes within ~1 min): poll enrichment_id with precept_get_job_status.",
       inputSchema: z.object({
         postUrl: z
           .string()
           .describe(
-            "The LinkedIn post to read engagement from: a post URL (e.g. https://www.linkedin.com/posts/... or https://www.linkedin.com/feed/update/urn:li:activity:...), an lnkd.in short link, an activity URN (urn:li:activity:...) or a post ID.",
+            "LinkedIn post URL, lnkd.in short link, activity URN (urn:li:activity:...), or post ID.",
           ),
         engagementTypes: z
           .array(z.enum(["reactions", "comments"]))
           .min(1)
           .optional()
           .describe(
-            "Which engagers to collect: 'reactions' (likes and other reactions) and/or 'comments'. Default: both.",
+            "Engagers to collect: 'reactions' and/or 'comments'. Default: both.",
           ),
         limit: z
           .number()
@@ -909,18 +765,15 @@ export function registerAllTools(
           .max(1000)
           .optional()
           .describe(
-            "Maximum number of people to return (max 1000). Defaults to 100. Commenters fill the limit first, then reactors.",
+            "Max people to return (default 100, max 1000; commenters fill first, then reactors).",
           ),
         includeCommentReplies: z
           .boolean()
           .optional()
           .describe(
-            "Also include people who replied to other comments (is_comment_reply is true for them). Default: false.",
+            "Also include people who replied to comments (is_comment_reply: true). Default: false.",
           ),
-        name: z
-          .string()
-          .optional()
-          .describe("A readable name for this job."),
+        name: z.string().optional().describe("Readable job name."),
       }),
       outputSchema: asyncJobInitOutputSchema,
       annotations: {
@@ -958,11 +811,9 @@ export function registerAllTools(
     {
       title: "Enrich Leads",
       description:
-        "Enrich a list of specific contacts with verified contact details and AI-powered insights. " +
-        "Each lead can be identified by LinkedIn URL or a combination of first name, last name, and company name/domain. " +
-        "Returns enriched data including verified emails, phone numbers, professional summary, top problems, strategic initiatives, and public appearances. " +
-        "Uses credits (1.4 per lead with insights, 1 without, more with contact details); precept_check_credits shows the balance. " +
-        "Runs asynchronously and returns an enrichment_id (jobId). Check progress with precept_get_job_status; jobs can take up to about 10 minutes, so checking every ~4 seconds for up to about 150 checks before treating a job as stalled gives the best experience, with a brief progress update to the user every minute or so.",
+        "Enrich specific contacts (by LinkedIn URL or firstName + lastName + companyName/companyDomain) with profile data, AI insights (on by default), optional verified emails/phones, and optional personalized outreach templates. " +
+        "Costs 1 credit/lead base (0.5 when a contact is found; 0 if person not found) + 0.4 for insights + found contacts. " +
+        "Async job: poll enrichment_id with precept_get_job_status.",
       inputSchema: z.object({
         leads: z
           .array(
@@ -971,91 +822,78 @@ export function registerAllTools(
                 .string()
                 .optional()
                 .describe(
-                  "LinkedIn profile URL of the contact (e.g. 'https://linkedin.com/in/johndoe'). Highly recommended for most accurate enrichment.",
+                  "LinkedIn profile URL (recommended for highest accuracy).",
                 ),
-              firstName: z
-                .string()
-                .optional()
-                .describe("First name of the contact."),
-              lastName: z
-                .string()
-                .optional()
-                .describe("Last name of the contact."),
-              companyName: z
-                .string()
-                .optional()
-                .describe("Name of the company where the contact works."),
+              firstName: z.string().optional().describe("First name."),
+              lastName: z.string().optional().describe("Last name."),
+              companyName: z.string().optional().describe("Company name."),
               companyDomain: z
                 .string()
                 .optional()
-                .describe("Domain of the company (e.g. 'stripe.com')."),
+                .describe("Company domain (e.g. 'stripe.com')."),
               enrichType: z
                 .array(z.enum(["emails", "phones"]))
                 .optional()
                 .describe(
-                  "Type of contact details to find for this lead. Options: 'emails' (+3 credits), 'phones' (+10 credits). Default: both (+13 credits).",
+                  "Per-lead contact types when includeContactDetails is true: 'emails' (+3 found), 'phones' (+10 found). Default: both.",
                 ),
               customData: z
                 .record(z.string())
                 .optional()
                 .describe(
-                  "Custom key-value metadata to associate with this lead. Will be returned in results for easy mapping back to your system. Max 5 properties, values max 100 chars.",
+                  "Custom key-value metadata returned in results (max 5 keys, values max 100 chars).",
                 ),
             }),
           )
           .max(1000)
           .describe(
-            "Array of leads to enrich (up to 1000). Each lead must have either a linkedinUrl OR a combination of firstName + lastName + (companyName or companyDomain).",
+            "Leads to enrich (max 1000). Each requires linkedinUrl OR firstName + lastName + (companyName or companyDomain).",
           ),
         name: z
           .string()
           .optional()
-          .describe(
-            "A readable name for this enrichment job, used for searching on the Precept dashboard.",
-          ),
+          .describe("Readable job name for the Precept dashboard."),
         findInsights: z
           .boolean()
           .optional()
           .describe(
-            "Generate AI insights for each lead. On by default at +0.4 credits per lead; set to false to skip them when only contact details are needed.",
+            "Generate AI insights (+0.4 credits/lead). Default: true; set false when only contact details are needed.",
           ),
         includeContactDetails: z
           .boolean()
           .optional()
           .describe(
-            "Whether to find and verify email and phone numbers (+3 credits for email per lead, +10 for phone per lead, or +13 for both per lead). If true, results include enrich_email and enrich_phone fields. Contact details add significant cost, so enable this when the user asks for emails or phone numbers.",
+            "Find verified emails (+3 found) and phones (+10 found); lowers 1-credit base to 0.5 when a contact is found. Default: false.",
           ),
         translate: z
           .boolean()
           .optional()
           .describe(
-            "Set to true if lead names are not in English. Names will be translated before enrichment for more accurate results.",
+            "Set true to translate non-English lead names before enrichment.",
           ),
         webhookUrl: z
           .string()
           .url()
           .optional()
           .describe(
-            "Optional webhook URL to receive enrichment results. NOTE: NOT needed for MCP assistant workflows. You can omit this and use precept_get_job_status with the returned enrichment_id to fetch the results directly.",
+            "Optional webhook URL for async result delivery (omit when polling precept_get_job_status).",
           ),
         streamingResults: z
           .boolean()
           .optional()
-          .describe(
-            "Optional. When true (and webhookUrl is provided), contact results are progressively streamed to the webhook as each lead is enriched. NOT needed when polling with precept_get_job_status.",
-          ),
+          .describe("Stream contacts progressively to webhookUrl as enriched."),
         interests: z
           .array(z.string())
           .max(5)
           .optional()
           .describe(
-            "Optional array of up to 5 keyword interests for the batch (e.g. ['Banking', 'Insurance']). Precept researches the web to find verified information about each person related to these topics and appends findings as '[<Keyword> Interest]: ...' paragraphs to their professional summary.",
+            "Up to 5 keyword topics (max 100 chars each, e.g. ['Banking', 'Insurance']) researched on the web per lead and appended to their summary.",
           ),
         generateMessage: z
           .array(z.enum(["email", "linkedin"]))
           .optional()
           .describe(
-            "Optional array specifying outreach channels to generate personalized messages for: 'email' (PIPE framework cold email: Problem, Impact, Proof, Engage under 70 words, < 6 words subject line) and/or 'linkedin' (SHIP framework conversational connection/DM: Signal, Hypothesis, Intro, Personalisation). Generates high-converting, tailored outreach copy using lead's profile, company problems, initiatives, and recent posts.",
+            "Generate personalized outreach copy (no extra cost beyond enrichment): 'email' (PIPE framework <70 words + subject <6 words) and/or 'linkedin' (SHIP framework DM).",
           ),
       }),
       outputSchema: asyncJobInitOutputSchema,
@@ -1094,53 +932,44 @@ export function registerAllTools(
     {
       title: "Get Company Insights",
       description:
-        "Retrieve detailed insights and enrichments for a list of specific companies. " +
-        "Provide companies by website URL or LinkedIn URL, and optionally specify enrichments like decision makers, technology stack, revenue, funding, employee counts, and department ratios. " +
-        "You can also ask custom natural language queries about each company (e.g. 'What CRM do they use?'). " +
-        "Uses credits (from 0.5 per company, more per enrichment); precept_check_credits shows the balance. " +
-        "Runs asynchronously and returns an enrichment_id (jobId). Check progress with precept_get_job_status; jobs can take up to about 10 minutes, so checking every ~4 seconds for up to about 150 checks before treating a job as stalled gives the best experience, with a brief progress update to the user every minute or so.",
+        "Retrieve firmographic insights, structured enrichments (decision makers, tech stack, revenue, funding, headcount, hiring), and custom AI answers for a list of companies. " +
+        "Costs 0.5 credits/company base + optional queries/enrichments. Async job: poll enrichment_id with precept_get_job_status.",
       inputSchema: z.object({
         companies: z
           .array(
             z.object({
-              companyName: z
-                .string()
-                .optional()
-                .describe("The name of the company."),
+              companyName: z.string().optional().describe("Company name."),
               companyWebsite: z
                 .string()
                 .optional()
                 .describe(
-                  "The official website URL or domain (e.g. 'stripe.com' or 'https://stripe.com').",
+                  "Official website domain or URL (e.g. 'stripe.com').",
                 ),
               companyLinkedin: z
                 .string()
                 .optional()
                 .describe(
-                  "The LinkedIn company page URL (e.g. 'https://linkedin.com/company/stripe').",
+                  "LinkedIn company URL (e.g. 'https://linkedin.com/company/stripe').",
                 ),
               customData: z
                 .record(z.string())
                 .optional()
                 .describe(
-                  "Custom key-value metadata to associate with this company for mapping results back to your system. Max 5 properties, values max 100 chars.",
+                  "Custom key-value metadata (max 5 keys, values max 100 chars).",
                 ),
             }),
           )
           .max(5000)
           .describe(
-            "List of companies to retrieve insights for (up to 5000). Each company must have at least a companyWebsite or companyLinkedin.",
+            "Companies to enrich (max 5000; up to 5000 total decision-maker contacts when includeContactDetails is true). Each requires companyWebsite or companyLinkedin.",
           ),
         enrichments: enrichmentsSchema,
-        name: z
-          .string()
-          .optional()
-          .describe("A readable name for this enrichment job."),
+        name: z.string().optional().describe("Readable job name."),
         queries: z
           .array(z.string())
           .optional()
           .describe(
-            "Custom natural language questions to ask about each company (e.g. ['What CRM do they use?', 'What compliance certifications do they hold?']). Each query costs 0.3 credits per company. Responses returned in query_responses field.",
+            "Custom natural language questions answered per company in query_responses (e.g. ['What CRM do they use?']). +0.3 credits/query/company.",
           ),
       }),
       outputSchema: asyncJobInitOutputSchema,
@@ -1179,34 +1008,29 @@ export function registerAllTools(
     {
       title: "Search Companies",
       description:
-        "Search for companies using natural language queries and optionally enrich them with insights, decision makers, or custom queries. " +
-        "Examples: 'SaaS companies in London with 50-200 employees', 'Y Combinator startups in fintech', 'AI companies in Berlin'. " +
-        "Returns 30 companies by default; pass limit for more. Uses credits (from 0.5 per company, more per enrichment); precept_check_credits shows the balance. " +
-        "Runs asynchronously and returns an enrichment_id (jobId). Check progress with precept_get_job_status; jobs can take up to about 10 minutes, so checking every ~4 seconds for up to about 150 checks before treating a job as stalled gives the best experience, with a brief progress update to the user every minute or so. " +
-        "Results work well as a table.",
+        "Search companies using a natural language query and optionally enrich them with decision makers, firmographic/role metrics, or custom AI questions. " +
+        "Returns 30 companies by default (max 1000). Costs 0.5 credits/company base + optional queries/enrichments. " +
+        "Async job: poll enrichment_id with precept_get_job_status.",
       inputSchema: z.object({
         query: z
           .string()
           .describe(
-            "Natural language query to search for companies (e.g. 'SaaS companies in the UK with 50-200 employees').",
+            "Natural language company search query (e.g. 'SaaS companies in the UK with 50-200 employees', 'AI startups in Berlin').",
           ),
         limit: z
           .number()
           .max(1000)
           .optional()
           .describe(
-            "Maximum number of companies to return (max 1000). Defaults to 30.",
+            "Max companies to return (default 30, max 1000; up to 1000 total decision-maker contacts when includeContactDetails is true).",
           ),
-        name: z
-          .string()
-          .optional()
-          .describe("A readable name for this enrichment job."),
+        name: z.string().optional().describe("Readable job name."),
         enrichments: enrichmentsSchema,
         queries: z
           .array(z.string())
           .optional()
           .describe(
-            "Custom natural language questions to ask about each discovered company. Each query costs 0.3 credits per company.",
+            "Custom natural language questions answered per company (+0.3 credits/query/company).",
           ),
       }),
       outputSchema: asyncJobInitOutputSchema,
@@ -1245,16 +1069,13 @@ export function registerAllTools(
     {
       title: "Get Job Status",
       description:
-        "Check the status and retrieve results of any Precept enrichment or search job. " +
-        "All Precept tools (search leads, post search, post engagers, enrich leads, company insights, search companies) are asynchronous and return an enrichment_id (jobId). " +
-        "Returns status 'pending', 'processing' or 'in_progress' with progress info while running, 'completed' with the full results, or 'failed' with error details. " +
-        "Jobs can take up to about 10 minutes. Checking every ~4 seconds for up to about 150 checks gives the best experience, with a brief progress update to the user every minute or so. " +
-        "If a job is still running after that, it's usually still working: share the jobId so the user can check back later.",
+        "Check status, progress, credit cost, and results of an asynchronous Precept job (enrichment_id). " +
+        "Jobs can take up to ~10 minutes; polling every ~4s for up to ~150 checks with brief progress updates every ~1 min works well. If still running after that, share jobId so the user can check back later.",
       inputSchema: z.object({
         jobId: z
           .string()
           .describe(
-            "The enrichment_id returned by any of the Precept search or enrichment tools.",
+            "The enrichment_id returned by a Precept search or enrichment tool.",
           ),
       }),
       outputSchema: jobStatusOutputSchema,
@@ -1294,8 +1115,7 @@ export function registerAllTools(
     {
       title: "Check Credit Balance",
       description:
-        "Check the remaining credit balance for your Precept account. " +
-        "Returns the total number of credits currently available for search and enrichment tasks, along with the running server version.",
+        "Return the remaining Precept credit balance and running MCP server version.",
       inputSchema: z.object({}),
       outputSchema: checkCreditsOutputSchema,
       annotations: {
@@ -1333,10 +1153,8 @@ export function registerAllTools(
     {
       title: "Company Profile & ICP",
       description:
-        "View or update the user's company description and their own ideal customer profile (ICP), which Precept uses to judge who is a good lead and to write outreach. " +
-        "Call it with no parameters to view them. Pass description, icp or both to change them; each replaces what's saved. " +
-        "The ICP is the user's own (each teammate has their own), so they can always change it. The description is the whole company's: only its admins can change it (can_edit_description says whether this user can). View the current text first, show the user the new text, and only save once they agree. " +
-        "The result of a change includes the previous text, in case they want it back. Free.",
+        "View (no parameters) or replace (pass description and/or icp) the shared company description and the user's own ideal customer profile (ICP), used for lead filtering and outreach writing. " +
+        "Anyone can edit their own ICP; only company admins can edit description (see can_edit_description). Read first and confirm new text with the user before saving. Free.",
       inputSchema: z.object({
         description: z
           .string()
@@ -1344,14 +1162,14 @@ export function registerAllTools(
           .max(5000)
           .optional()
           .describe(
-            "What the company does and sells. At least 200 characters works best.",
+            "What the company does and sells (200+ chars recommended, max 5000).",
           ),
         icp: z
           .string()
           .max(2000)
           .optional()
           .describe(
-            "Who the user sells to: industries, company sizes, locations, buyers' job titles, and who isn't a good fit. An empty string removes it.",
+            "Target industries, company sizes, locations, buyer titles, and exclusions (max 2000 chars; empty string clears it).",
           ),
       }),
       outputSchema: companyProfileOutputSchema,
@@ -1395,8 +1213,7 @@ export function registerAllTools(
     "precept_check_version",
     {
       title: "Check Server Version",
-      description:
-        "Returns the version of the Precept MCP server that is currently running.",
+      description: "Return the running Precept MCP server version.",
       inputSchema: z.object({}),
       outputSchema: checkVersionOutputSchema,
       annotations: {
@@ -1430,9 +1247,7 @@ export function registerAllTools(
     {
       title: "Get Extension Status",
       description:
-        "Check whether the user's Precept Chrome extension is installed, active, and communicating with Precept. " +
-        "Automated outreach runs in the background of Google Chrome via this extension (no open tabs or DOM interaction needed). " +
-        "If the extension is not installed or inactive, the response contains instructions and a direct Chrome Web Store link for the user.",
+        "Check whether the Precept Chrome extension (used for background LinkedIn outreach) is installed, active, and up to date, with an install URL if missing.",
       inputSchema: z.object({}),
       outputSchema: extensionStatusOutputSchema,
       annotations: {
@@ -1467,20 +1282,18 @@ export function registerAllTools(
     {
       title: "Campaigns",
       description:
-        "LinkedIn outreach campaigns, sent by the user's Precept Chrome extension while Chrome is open. " +
-        "Two types: 'invite' sends connection requests, optionally with a note; 'message' sends each lead a direct message (people not connected are invited first and messaged 12 hours after they accept, unless skipNotConnected). " +
-        "Each type has its own queue: one runs at a time, the rest wait in order. Message campaigns send one person at a time, 1-3 minutes apart, at most 30 a day. " +
+        "Manage LinkedIn invite and message outreach campaigns sent via the user's Precept Chrome extension while Chrome is open and signed in to LinkedIn. " +
+        "Invite and message campaigns run in separate FIFO queues (one active per type). Message campaigns send 1-3 min apart, max 30/day; non-connections receive a plain invite first and get their message 12h after accepting (30d expiry) unless skipNotConnected is set on 'queue'. " +
+        "Confirm recipients and exact message/note text with the user before saving or queuing. Saving or queuing also creates a free Connections list in Precept. " +
         "Actions: " +
-        "- 'save_draft': the usual way to set up a message campaign. Saves it (name, leads with their 'message', or a 'messageTemplate') for the user to review, edit and launch in the Precept web app; give them the reviewUrl. Nothing is sent. " +
-        "- 'queue': start a campaign straight away (type, name, leads): invite campaigns, or a message campaign when the user asks to send it from here. Show the user every message and get their go-ahead first. " +
-        "Before either, ask the user in one message how it should go out, for whatever they haven't said: the wording (one message for all, or one each), sending hours, and whether to include people they've already talked to. " +
-        "- 'edit': change what hasn't been sent. With campaignId and recipientId: that person's 'message' (or 'messages'). With campaignId alone: a message campaign's 'sendWindow'. With draftId: the draft's name, messageTemplate, sendWindow, messagePeopleWhoReplied, or some leads' own 'message'. " +
-        "- 'remove': take one person out before they're contacted (campaignId and recipientId, from 'get'). " +
-        "- 'delete_draft': delete a draft (draftId). " +
-        "- 'get_queue': the extension's status, every campaign of both types with progress and pacing, and saved drafts. " +
-        "- 'get': one campaign (campaignId) or draft (draftId) and its people, 50 at a time (pass 'cursor' for more). " +
-        "- 'pause' / 'resume' / 'cancel': by campaignId; without one they act on the running or paused invite campaign. Pausing a campaign lets the next one in its queue start; cancelling a message campaign drops its unsent messages for good. " +
-        "The people in a campaign or draft are also saved as a free Connections list in Precept. To message one person, use one lead.",
+        "- 'save_draft': Save a message campaign draft (name, leads, message/messages or messageTemplate/messageTemplates; up to 20 drafts) without sending; returns reviewUrl to review, optionally add voice notes, and launch in Precept. " +
+        "- 'queue': Start an 'invite' or 'message' campaign directly (type, name, leads). " +
+        "- 'get_queue': Return extension status, inviteCampaigns, messageCampaigns, message pacing rules, and drafts. " +
+        "- 'get': Return details (including live pacing on active message campaign) and paginated recipients (50/page via cursor) for campaignId or draftId. " +
+        "- 'edit': Update unsent items—with draftId (name, leads overrides, templates, sendWindow, messagePeopleWhoReplied), message campaignId + recipientId (message/messages), or message campaignId alone (sendWindow). " +
+        "- 'remove': Remove an uncontacted recipient from an invite or message campaign (campaignId + recipientId). " +
+        "- 'delete_draft': Delete a saved draft (draftId). " +
+        "- 'pause' / 'resume' / 'cancel': Control a campaign by campaignId (if omitted, targets the running or paused invite campaign). Pausing lets the next queued campaign start; cancelling permanently drops unsent messages.",
       inputSchema: z.object({
         action: z
           .enum([
@@ -1495,90 +1308,90 @@ export function registerAllTools(
             "resume",
             "cancel",
           ])
-          .describe("What to do."),
+          .describe("Campaign or draft action."),
         type: z
           .enum(["invite", "message"])
           .optional()
           .describe(
-            "For 'queue': 'invite' (default) sends connection requests; 'message' sends each lead a direct message.",
+            "For 'queue': 'invite' (default, connection requests) or 'message' (direct messages).",
           ),
         name: z
           .string()
           .optional()
-          .describe("Campaign name (required for 'queue' and 'save_draft'). Its people are also saved as a free Connections list under this name."),
+          .describe("Campaign/draft name (required for 'queue' and 'save_draft'; also names the saved Connections list)."),
         leads: z
           .array(leadInputSchema)
           .optional()
-          .describe("People to contact (required for 'queue' and 'save_draft'). For 'edit' with a draftId: only the people whose message changes."),
+          .describe("Target leads (required for 'queue' and 'save_draft'; for 'edit' with draftId, leads whose wording overrides change)."),
         noteTemplate: z
           .string()
           .optional()
-          .describe("Type 'invite': a connection note for everyone without their own 'note', with {{firstName}}, {{name}}, {{company}} and {{title}}. Omit for plain invites."),
+          .describe("Type 'invite': connection note template (max 300 chars) for leads without 'note', supporting {{firstName}}, {{name}}, {{company}}, {{title}}. Omit for plain invites."),
         messageTemplate: z
           .string()
           .optional()
           .describe(
-            "Type 'message': the message for leads without their own 'message', with {{firstName}}, {{name}}, {{company}} and {{title}}.",
+            "Message campaigns/drafts: template for leads without 'message', supporting {{firstName}}, {{name}}, {{company}}, {{title}}.",
           ),
         messageTemplates: z
           .array(z.string())
           .optional()
-          .describe("Type 'message': instead of 'messageTemplate', 2 to 4 messages everyone gets one after another, in order."),
+          .describe("Message campaigns/drafts: 2 to 4 sequential message templates sent in order (instead of messageTemplate)."),
         skipNotConnected: z
           .boolean()
           .optional()
           .describe(
-            "Type 'message' with 'queue': skip leads who aren't 1st-degree connections (default false; drafts always invite them first). By default they're sent a plain invite (no note) through a linked invite campaign and get their message 12 hours after they accept; invites not accepted within 30 days are dropped.",
+            "Type 'message' with 'queue' only: skip non-1st-degree connections instead of sending a plain invite first (default false; drafts always invite first).",
           ),
         messagePeopleWhoReplied: z
           .boolean()
           .optional()
           .describe(
-            "Type 'message': also message people who have ever messaged the user on LinkedIn (default false). By default they're skipped when their turn comes (shown as skipped, 'prior_conversation'), so a campaign message never lands in the middle of a real conversation; people who never replied still get it. Set true only when the user says this campaign suits people they're already talking to.",
+            "Message campaigns/drafts: include leads who have previously messaged the user on LinkedIn (default false, which skips them as 'prior_conversation').",
           ),
         sendWindow: z
           .object({
             start: z.string().describe("24-hour start time, e.g. '08:00'."),
             end: z
               .string()
-              .describe("24-hour end time on the same day, at least 30 minutes after start, e.g. '10:00'."),
+              .describe("24-hour end time on the same day, >=30 min after start (15-min increments on drafts), e.g. '10:00'."),
             weekdaysOnly: z
               .boolean()
               .optional()
-              .describe("Send Monday to Friday only (default false)."),
+              .describe("Monday-Friday only (default false)."),
             timeZone: z
               .string()
-              .describe("The user's IANA time zone, e.g. 'Europe/London'. Ask if you don't know it."),
+              .describe("User's IANA time zone, e.g. 'Europe/London'."),
           })
           .nullable()
           .optional()
           .describe(
-            "Type 'message': optional. Only send between these times each day, maybe weekdays only. Outside it the campaign (and the message queue behind it) waits; the usual limits still apply inside it, so a short window sends fewer a day. Omit to send whenever pacing allows; null with 'edit' removes it.",
+            "Message campaigns/drafts: daily sending window (pass null with 'edit' to clear).",
           ),
         campaignId: z
           .string()
           .optional()
-          .describe("The campaign for 'get', 'edit', 'remove', 'pause', 'resume' and 'cancel' (from 'queue' or 'get_queue')."),
+          .describe("Target campaign ID for 'get', 'edit', 'remove', 'pause', 'resume', or 'cancel'."),
         draftId: z
           .string()
           .optional()
-          .describe("The draft for 'get', 'edit' and 'delete_draft' (from 'save_draft' or 'get_queue')."),
+          .describe("Target draft ID for 'get', 'edit', or 'delete_draft'."),
         recipientId: z
           .string()
           .optional()
-          .describe("The person for 'edit' and 'remove': their 'id' in the campaign's recipients, from 'get'."),
+          .describe("Recipient 'id' (from 'get') for 'edit' or 'remove'."),
         message: z
           .string()
           .optional()
-          .describe("For 'edit' with a recipientId: their new message."),
+          .describe("For 'edit' with campaignId + recipientId: updated single message."),
         messages: z
           .array(z.string())
           .optional()
-          .describe("For 'edit' with a recipientId who gets several messages: all of them, in order."),
+          .describe("For 'edit' with campaignId + recipientId: all sequential messages in order (matching recipient's existing message count)."),
         cursor: z
           .string()
           .optional()
-          .describe("For 'get': the nextCursor from the previous page."),
+          .describe("For 'get': nextCursor from the previous page."),
       }),
       outputSchema: campaignQueueOutputSchema,
       annotations: {
@@ -1831,79 +1644,75 @@ export function registerAllTools(
     {
       title: "Job Subscriptions",
       description:
-        "Manage automated recurring job posting subscriptions to monitor target companies or natural language queries for active hiring signals and discover decision makers. " +
-        "Actions: " +
-        "- 'create': Create a subscription. Supports query-driven mode ('query', 'limit') or company-driven mode ('companies', 'departments', 'jobTitles'). Set cadence with 'frequencyDays' (7-30). " +
-        "- 'get': Retrieve a subscription by 'subscriptionId', including latest hiring findings and decision makers. " +
-        "- 'update': Update target companies, query, departments, cadence, webhookUrl, or status ('active'/'paused') by 'subscriptionId'. " +
-        "- 'list': List all job posting subscriptions. " +
-        "- 'delete': Cancel and permanently delete a subscription by 'subscriptionId'.",
+        "Manage recurring job posting subscriptions (7-30d cadence) to monitor active hiring signals and discover up to 10 deduplicated decision makers per job (0 credits for scanning; 1 credit per new decision maker). " +
+        "Two mutually exclusive modes: query-driven ('query' + optional 'limit'; omit companies/departments/jobTitles) or company-list ('companies' up to 100, requiring at least one 'departments' [max 5] or 'jobTitles' [max 10]). " +
+        "Actions: 'create', 'get' (by subscriptionId, with latestResult), 'update' (by subscriptionId), 'list', 'delete' (by subscriptionId).",
       inputSchema: z.object({
         action: z
           .enum(["create", "get", "update", "list", "delete"])
-          .describe("The subscription action to perform."),
+          .describe("Subscription action."),
         subscriptionId: z
           .string()
           .optional()
-          .describe("The unique subscription ID (required for 'get', 'update', 'delete')."),
+          .describe("Subscription ID (required for 'get', 'update', 'delete')."),
         name: z
           .string()
           .optional()
-          .describe("A readable name for this subscription (for 'create' or 'update')."),
+          .describe("Subscription name (for 'create' or 'update')."),
         query: z
           .string()
           .optional()
           .describe(
-            "Natural language search query string for query-driven mode (e.g. 'active marketing or sales jobs posted by companies with 20-1000 employees in fmcg in the US'). Mutually exclusive with 'companies'.",
+            "Natural language job/company query for query-driven mode (e.g. 'active marketing or sales jobs at US FMCG companies with 20-1000 employees'). Mutually exclusive with companies, departments, and jobTitles.",
           ),
         limit: z
           .number()
+          .int()
           .min(1)
           .max(100)
           .optional()
-          .describe("Maximum number of job postings to scan per run for query-driven mode (min 1, max 100, default 30)."),
+          .describe("Job postings scan limit per run in query-driven mode (integer 1-100, default 30)."),
         companies: z
           .array(subscriptionCompanySchema)
           .max(100)
           .optional()
-          .describe("Array of up to 100 companies to monitor (for company-driven mode, or full replacement in 'update')."),
+          .describe("Up to 100 companies to monitor in company-list mode (or full replacement on 'update')."),
         addCompanies: z
           .array(subscriptionCompanySchema)
           .optional()
-          .describe("Append new companies to the existing monitored list in 'update'."),
+          .describe("Append companies in company-list 'update' (total max 100)."),
         removeCompanyWebsites: z
           .array(z.string())
           .optional()
-          .describe("List of company website domains to remove in 'update'."),
+          .describe("Company website domains to remove in company-list 'update'."),
         departments: z
           .array(departmentEnum)
           .max(5)
           .optional()
-          .describe(DEPARTMENTS_DESCRIPTION),
+          .describe(`${DEPARTMENTS_DESCRIPTION} Company-list mode only; max 5 departments (at least one department or jobTitle required).`),
         jobTitles: z
           .array(z.string())
           .max(10)
           .optional()
-          .describe("Specific job titles to monitor (max 10)."),
+          .describe("Company-list mode only: specific job titles to monitor (max 10; at least one department or jobTitle required)."),
         frequencyDays: z
           .number()
           .min(7)
           .max(30)
           .optional()
-          .describe("Cadence in days between automated checks (7 to 30, default 7)."),
+          .describe("Days between runs (7 to 30, default 7)."),
         runImmediately: z
           .boolean()
           .optional()
-          .describe("Whether to immediately start the first run upon creation (default: true)."),
+          .describe("Trigger initial run on 'create' (default true)."),
         webhookUrl: z
           .string()
-          .url()
           .optional()
-          .describe("Optional webhook URL where findings will be POSTed on each completed run."),
+          .describe("Optional HTTP/HTTPS webhook URL for completed runs (pass '' on 'update' to clear)."),
         status: z
           .enum(["active", "paused"])
           .optional()
-          .describe("Change subscription status: 'active' to run on schedule, 'paused' to halt (for 'update')."),
+          .describe("Set status on 'update': 'active' or 'paused'."),
       }),
       outputSchema: jobPostingSubscriptionsOutputSchema,
       annotations: {
@@ -1939,6 +1748,7 @@ export function registerAllTools(
           );
           const rawSubs = response.data?.subscriptions || [];
           const subscriptions = rawSubs.map((sub: any) => {
+            // eslint-disable-next-line @typescript-eslint/no-unused-vars
             const { seenLeadIds, ...rest } = sub;
             return {
               id: rest.id,
@@ -2084,61 +1894,56 @@ export function registerAllTools(
     {
       title: "Lead Subscriptions",
       description:
-        "Manage automated recurring lead signal subscriptions to monitor target people via LinkedIn URLs for job changes, role title changes, new LinkedIn posts, and recent relevant comments. " +
-        "Uses credits: 1 per lead on every run including the baseline, plus 0.4 per lead with a signal on that run; adding or replacing leads costs 1 per lead. " +
-        "Actions: " +
-        "- 'create': Subscribe to monitor leads (up to 150 total leads org quota) with a 7-30 day cadence and optional company description for AI relevance evaluation. Baseline company/title is saved on initial run. " +
-        "- 'get': Retrieve subscription details and latest detected signals (job/title changes, LinkedIn post content, relevant comments, and generated outreach message templates). " +
-        "- 'update': Add/remove leads, modify cadence (7-30d), update company description, set/clear webhookUrl, or pause/resume. " +
-        "- 'list': List all lead subscriptions with lead counts, quota usage, and schedules. " +
-        "- 'delete': Cancel and permanently remove a lead subscription.",
+        "Manage recurring lead signal subscriptions (7-30d cadence; max 150 active subscribed leads per org) monitoring LinkedIn profiles for job changes, title changes, new posts, and relevant comments, with AI outreach templates. " +
+        "Costs 1 credit/lead per run (including initial baseline and newly added/replaced leads) + 0.4 credits/lead with a detected signal on that run. " +
+        "Actions: 'create', 'get' (by subscriptionId, with latestResult), 'update' (by subscriptionId), 'list', 'delete' (by subscriptionId).",
       inputSchema: z.object({
         action: z
           .enum(["create", "get", "update", "list", "delete"])
-          .describe("The lead subscription action to perform."),
+          .describe("Lead subscription action."),
         subscriptionId: z
           .string()
           .optional()
-          .describe("The unique lead subscription ID (required for 'get', 'update', 'delete')."),
+          .describe("Subscription ID (required for 'get', 'update', 'delete')."),
         name: z
           .string()
           .optional()
-          .describe("Descriptive name for this lead subscription (for 'create' or 'update')."),
+          .describe("Subscription name (for 'create' or 'update')."),
         description: z
           .string()
           .optional()
-          .describe("Context on what your company does or topics you care about. Used by AI to evaluate relevance of candidate LinkedIn posts and comments (for 'create' or 'update')."),
+          .describe("Company/topic context used by AI to judge post and comment relevance (pass '' on 'update' to clear)."),
         leads: z
           .array(
             z.union([
               z.string().describe("LinkedIn profile URL (e.g. 'https://www.linkedin.com/in/username')"),
               z.object({
                 linkedinUrl: z.string().describe("LinkedIn profile URL"),
-                name: z.string().optional().describe("Lead's full name"),
-                customData: z.record(z.string()).optional().describe("Optional custom metadata"),
+                name: z.string().optional(),
+                customData: z.record(z.string()).optional(),
               }),
             ]),
           )
           .min(1)
           .max(150)
           .optional()
-          .describe("List of target leads using LinkedIn profile URLs (up to 150 total, for 'create')."),
+          .describe("Target leads by LinkedIn profile URL (required for 'create', or full replacement on 'update'; up to 150 org-wide)."),
         frequencyDays: z
           .number()
           .min(7)
           .max(30)
           .optional()
           .default(7)
-          .describe("Frequency cadence in days between checks (7 to 30, default 7)."),
+          .describe("Days between checks (7 to 30, default 7)."),
         runImmediately: z
           .boolean()
           .optional()
           .default(true)
-          .describe("Whether to immediately trigger the first check upon creation (for 'create', default: true)."),
+          .describe("Trigger initial check on 'create' (default true)."),
         webhookUrl: z
           .string()
           .optional()
-          .describe("Optional webhook URL where signal findings will be POSTed on each completed run."),
+          .describe("Optional HTTP/HTTPS webhook URL for completed runs (pass '' on 'update' to clear)."),
         addLeads: z
           .array(
             z.union([
@@ -2151,15 +1956,15 @@ export function registerAllTools(
             ]),
           )
           .optional()
-          .describe("Additional target leads to monitor (for 'update', subject to org 150 leads quota)."),
+          .describe("Leads to append on 'update' (1 credit/lead baseline, subject to 150 org limit)."),
         removeLeadUrls: z
           .array(z.string())
           .optional()
-          .describe("List of LinkedIn URLs to remove from monitoring (for 'update')."),
+          .describe("LinkedIn URLs to remove on 'update'."),
         status: z
           .enum(["active", "paused"])
           .optional()
-          .describe("Change subscription status: 'active' to run on schedule, 'paused' to halt (for 'update')."),
+          .describe("Set status on 'update': 'active' or 'paused'."),
       }),
       outputSchema: leadSubscriptionsOutputSchema,
       annotations: {
@@ -2236,6 +2041,7 @@ export function registerAllTools(
           if (name !== undefined) updateFields.name = name;
           if (description !== undefined) updateFields.description = description;
           if (frequencyDays !== undefined) updateFields.frequencyDays = frequencyDays;
+          if (leads !== undefined) updateFields.leads = leads;
           if (addLeads !== undefined) updateFields.addLeads = addLeads;
           if (removeLeadUrls !== undefined) updateFields.removeLeadUrls = removeLeadUrls;
           if (webhookUrl !== undefined) updateFields.webhookUrl = webhookUrl;
