@@ -391,7 +391,9 @@ const campaignQueueOutputSchema = z
     recipients: z
       .array(z.object({}).passthrough())
       .optional()
-      .describe("Paginated campaign or draft recipients with delivery status and message/note details"),
+      .describe(
+        "Paginated campaign or draft recipients with delivery status and message/note details (AI-written draft recipients also include 'edited': true/false)",
+      ),
     nextCursor: z
       .string()
       .nullable()
