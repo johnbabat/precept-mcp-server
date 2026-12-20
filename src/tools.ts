@@ -1286,8 +1286,8 @@ export function registerAllTools(
         "Invite and message campaigns run in separate FIFO queues (one active per type). Message campaigns send 1-3 min apart, max 30/day; non-connections receive a plain invite first and get their message 12h after accepting (30d expiry) unless skipNotConnected is set on 'queue'. " +
         "Confirm recipients and exact message/note text with the user before saving or queuing. Saving or queuing also creates a free Connections list in Precept. " +
         "Actions: " +
-        "- 'save_draft': Save a message campaign draft (name, leads, message/messages or messageTemplate/messageTemplates; up to 20 drafts) without sending; returns reviewUrl to review, optionally add voice notes, and launch in Precept. " +
-        "- 'queue': Start an 'invite' or 'message' campaign directly (type, name, leads). " +
+        "- 'save_draft': Default way to create a message campaign. Saves a draft (name, leads, message/messages or messageTemplate/messageTemplates; up to 20 drafts) without sending and returns reviewUrl to review, optionally add voice notes, and launch in Precept. Clarify any unspecified message options (wording, sendWindow, messagePeopleWhoReplied) and confirm recipients/messages first. " +
+        "- 'queue': Start an 'invite' campaign directly, or start a 'message' campaign immediately when the user asks to launch from chat (type, name, leads). " +
         "- 'get_queue': Return extension status, inviteCampaigns, messageCampaigns, message pacing rules, and drafts. " +
         "- 'get': Return details (including live pacing on active message campaign) and paginated recipients (50/page via cursor) for campaignId or draftId. " +
         "- 'edit': Update unsent items—with draftId (name, leads overrides, templates, sendWindow, messagePeopleWhoReplied), message campaignId + recipientId (message/messages), or message campaignId alone (sendWindow). " +

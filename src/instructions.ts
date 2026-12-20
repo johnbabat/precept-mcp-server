@@ -23,7 +23,7 @@ Precept is a B2B intelligence, lead/company discovery, signal monitoring, and Li
 ## Credits, Pricing & Automatic Capping
 
 - \`precept_check_credits\` returns the account balance, and completed lead jobs report \`cost.credits\` and an itemised \`cost.breakdown\`. Sharing an estimated cost before large jobs or contact detail lookups helps users manage spend.
-- **Automatic Credit Capping**: If \`0 < availableCredits < estimatedCost\` on a search or enrichment job, Precept automatically scales down \`finalLimit = floor(availableCredits / costPerUnit)\` (HTTP 202). If \`availableCredits <= 0\`, the API returns HTTP 402. Subscriptions require sufficient balance for all monitored leads or pause with \`insufficient_credits\`.
+- **Automatic Credit Capping**: If \`0 < availableCredits < estimatedCost\` on a search or enrichment job, Precept automatically scales down \`finalLimit = floor(availableCredits / costPerUnit)\` (HTTP 202). If \`availableCredits <= 0\`, the API returns HTTP 402. Lead subscriptions require sufficient balance to check all monitored leads (whereas job posting subscriptions require \`availableCredits > 0\`) or pause with \`insufficient_credits\`.
 
 ### Lead & Contact Unit Rates
 Applies to \`precept_search_leads\`, \`precept_get_leads_from_post_search\` (when full profile is enabled), \`precept_enrich_leads\`, and company \`decision_makers\`:
@@ -70,8 +70,8 @@ Applies to \`precept_search_leads\`, \`precept_get_leads_from_post_search\` (whe
 - **Chrome Extension**: Campaigns execute in the background through the Precept Chrome extension ([Chrome Web Store](https://chromewebstore.google.com/detail/precept/mlhpcomoechogpgbmjgpfenbmpflcfig)) whenever Chrome is open and signed in to LinkedIn. \`precept_get_extension_status\` checks installation, activity, and version (message campaigns require v1.1.17+).
 - **User Confirmation**: Outreach sends real LinkedIn invitations and messages from the user's account. Only create or queue campaigns requested by the user, and confirm the recipient list and exact message/note text before saving or queuing.
 - **Drafts vs. Direct Queuing**:
-  - \`action: "save_draft"\` saves a message campaign without sending anything and returns a \`reviewUrl\` where the user can review recipients, optionally add voice notes, and launch in Precept. Drafts always invite non-connections first.
-  - \`action: "queue"\` starts an \`invite\` or \`message\` campaign immediately. \`skipNotConnected: true\` (skipping non-1st-degree connections instead of inviting them first) is available when queuing a \`message\` campaign directly.
+  - For message campaigns, \`action: "save_draft"\` is the default setup path: it saves the campaign without sending anything and returns a \`reviewUrl\` where the user can review recipients, optionally add voice notes, and launch in Precept (drafts always invite non-connections first). Clarifying any unspecified message preferences—wording (shared template, sequential messages, or per-lead copy), optional \`sendWindow\`, and \`messagePeopleWhoReplied\`—before saving or queuing ensures the campaign matches the user's intent.
+  - \`action: "queue"\` starts an \`invite\` campaign directly, or starts a \`message\` campaign immediately when the user asks to launch from chat without reviewing a draft in Precept (\`skipNotConnected: true\` is only available with \`action: "queue"\`).
   - Both actions save the leads as a free Connections list in Precept. To contact a single person, pass one lead in \`leads\`.
 - **Queues, Pacing & Delivery**:
   - Invite and message campaigns run in separate FIFO queues (one active campaign per type). Message campaigns send to 1 person at a time, 1–3 minutes apart, max 30/day (~N/30 days for N leads), optionally within a daily \`sendWindow\` (min 30 minutes in the user's IANA time zone).
