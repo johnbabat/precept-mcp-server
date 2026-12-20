@@ -334,7 +334,7 @@ const leadInputSchema = z.object({
   messages: z
     .array(z.string())
     .optional()
-    .describe("2 to 4 sequential direct messages for this lead (instead of 'message')"),
+    .describe("Up to 4 sequential direct messages for this lead, sent in order (instead of 'message')"),
   message: z
     .string()
     .optional()
@@ -1283,7 +1283,7 @@ export function registerAllTools(
       title: "Campaigns",
       description:
         "Manage LinkedIn invite and message outreach campaigns sent via the user's Precept Chrome extension while Chrome is open and signed in to LinkedIn. " +
-        "Invite and message campaigns run in separate FIFO queues (one active per type). Message campaigns send 1-3 min apart, max 30/day; non-connections receive a plain invite first and get their message 12h after accepting (30d expiry) unless skipNotConnected is set on 'queue'. " +
+        "Invite and message campaigns run in separate FIFO queues (one active per type). Message campaigns send 1-3 min apart, max 30/day; non-connections receive a plain invite first and get their message 12h after accepting (30d expiry). " +
         "Confirm recipients and exact message/note text with the user before saving or queuing. Saving or queuing also creates a free Connections list in Precept. " +
         "Actions: " +
         "- 'save_draft': Default way to create a message campaign. Saves a draft (name, leads, message/messages or messageTemplate/messageTemplates; up to 20 drafts) without sending and returns reviewUrl to review, optionally add voice notes, and launch in Precept. Clarify any unspecified message options (wording, sendWindow, messagePeopleWhoReplied) and confirm recipients/messages first. " +
@@ -1336,13 +1336,7 @@ export function registerAllTools(
         messageTemplates: z
           .array(z.string())
           .optional()
-          .describe("Message campaigns/drafts: 2 to 4 sequential message templates sent in order (instead of messageTemplate)."),
-        skipNotConnected: z
-          .boolean()
-          .optional()
-          .describe(
-            "Type 'message' with 'queue' only: skip non-1st-degree connections instead of sending a plain invite first (default false; drafts always invite first).",
-          ),
+          .describe("Message campaigns/drafts: up to 4 sequential message templates sent in order (instead of messageTemplate)."),
         messagePeopleWhoReplied: z
           .boolean()
           .optional()
@@ -1409,7 +1403,6 @@ export function registerAllTools(
       noteTemplate,
       messageTemplate,
       messageTemplates,
-      skipNotConnected,
       messagePeopleWhoReplied,
       sendWindow,
       campaignId,
@@ -1523,7 +1516,6 @@ export function registerAllTools(
                 leads,
                 messageTemplate,
                 messageTemplates,
-                notConnected: skipNotConnected ? "skip" : "invite_first",
                 messagePeopleWhoReplied: messagePeopleWhoReplied === true,
                 sendWindow,
               },
