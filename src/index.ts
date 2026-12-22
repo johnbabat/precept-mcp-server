@@ -62,15 +62,41 @@ function getBaseUrl(req: express.Request): string {
 // ──────────────────────────────────────────
 // Redirect URI Validation (prevents open redirect)
 // ──────────────────────────────────────────
+const DEFAULT_ALLOWED_REDIRECT_DOMAINS = [
+  "claude.ai",
+  "claude.com",
+  "chatgpt.com",
+  "openai.com",
+  "oauth-redirect.googleusercontent.com",
+  "oauth-redirect-sandbox.googleusercontent.com",
+  "oauth-redirect-test.googleusercontent.com",
+  "antigravity.google",
+  "antigravity.com",
+  "cursor.com",
+  "agent.meta.ai",
+  "vscode.dev",
+  "localhost",
+  "127.0.0.1",
+].join(",");
+
+// Exact custom deep-link callbacks for desktop MCP clients that use non-HTTP schemes
+const ALLOWED_CUSTOM_REDIRECT_URIS = new Set([
+  "cursor://anysphere.cursor-mcp/oauth/callback",
+]);
+
 function isRedirectUriAllowed(redirectUri: string): boolean {
+  if (ALLOWED_CUSTOM_REDIRECT_URIS.has(redirectUri.trim())) {
+    return true;
+  }
+
   // Parse allowed patterns from env (comma-separated domain prefixes)
   // Defaults to known MCP client callback domains + localhost for dev
   const allowedPatternsRaw =
-    process.env.ALLOWED_REDIRECT_DOMAINS ||
-    "claude.ai,chatgpt.com,localhost,127.0.0.1";
+    process.env.ALLOWED_REDIRECT_DOMAINS || DEFAULT_ALLOWED_REDIRECT_DOMAINS;
   const allowedDomains = allowedPatternsRaw
     .split(",")
-    .map((d) => d.trim().toLowerCase());
+    .map((d) => d.trim().toLowerCase())
+    .filter(Boolean);
 
   try {
     const parsed = new URL(redirectUri);
@@ -479,16 +505,42 @@ const WEB_APP_URL = (
 const PENDING_AUTH_TTL = 30 * 60; // 30 minutes
 
 // Display name for the connecting client, shown on the web app's connect page
-function getClientLabel(redirectUri: string): string {
+function getClientLabel(redirectUri: string, clientId?: string): string {
   try {
-    const hostname = new URL(redirectUri).hostname.toLowerCase();
+    const parsed = new URL(redirectUri);
+    if (parsed.protocol === "cursor:") return "Cursor";
+    const hostname = parsed.hostname.toLowerCase();
     const matches = (domain: string) =>
       hostname === domain || hostname.endsWith(`.${domain}`);
     if (matches("claude.ai") || matches("claude.com")) return "Claude";
     if (matches("chatgpt.com") || matches("openai.com")) return "ChatGPT";
+    if (
+      matches("oauth-redirect.googleusercontent.com") ||
+      matches("oauth-redirect-sandbox.googleusercontent.com") ||
+      matches("oauth-redirect-test.googleusercontent.com")
+    ) {
+      return "Gemini";
+    }
+    if (matches("antigravity.google") || matches("antigravity.com")) {
+      return "Antigravity";
+    }
+    if (matches("cursor.com")) return "Cursor";
+    if (matches("agent.meta.ai") || matches("meta.ai")) return "Meta AI";
+    if (matches("vscode.dev")) return "VS Code";
   } catch {
     // fall through
   }
+
+  const cid = (clientId || "").toLowerCase();
+  if (cid.includes("claude")) return "Claude";
+  if (cid.includes("anthropic")) return "Anthropic";
+  if (cid.includes("chatgpt") || cid.includes("openai")) return "ChatGPT";
+  if (cid.includes("antigravity")) return "Antigravity";
+  if (cid.includes("gemini")) return "Gemini";
+  if (cid.includes("cursor")) return "Cursor";
+  if (cid.includes("meta") || cid.includes("muse")) return "Meta AI";
+  if (cid.includes("vscode")) return "VS Code";
+
   return "your AI assistant";
 }
 
@@ -722,7 +774,10 @@ async function main() {
 
       const connectUrl = new URL(`${WEB_APP_URL}/connect/mcp`);
       connectUrl.searchParams.set("request", requestId);
-      connectUrl.searchParams.set("client", getClientLabel(redirectUriStr));
+      connectUrl.searchParams.set(
+        "client",
+        getClientLabel(redirectUriStr, String(client_id)),
+      );
       res.redirect(connectUrl.toString());
     });
 
