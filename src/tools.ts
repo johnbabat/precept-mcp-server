@@ -455,9 +455,21 @@ const jobPostingSubscriptionsOutputSchema = z
     companiesCount: z.number().optional(),
     frequencyDays: z.number().optional(),
     nextRunAt: z.number().optional(),
+    sendEmailAlerts: z
+      .boolean()
+      .optional()
+      .describe("Whether email digest alerts are enabled when hiring signals are found"),
+    dashboardUrl: z
+      .string()
+      .optional()
+      .describe("Direct URL to view this monitor and manage alerts in the Precept dashboard"),
     droppedCompanies: z.array(z.any()).optional(),
     subscription: z.any().optional(),
     subscriptions: z.array(z.any()).optional(),
+    runs: z
+      .array(z.any())
+      .optional()
+      .describe("Historical run results returned by action 'history'"),
     count: z.number().optional(),
     latestResult: z
       .any()
@@ -481,9 +493,21 @@ const leadSubscriptionsOutputSchema = z
     totalSubscribedLeads: z.number().optional(),
     maxAllowedLeads: z.number().optional(),
     nextRunAt: z.number().optional(),
+    sendEmailAlerts: z
+      .boolean()
+      .optional()
+      .describe("Whether email digest alerts are enabled when selling signals are detected"),
+    dashboardUrl: z
+      .string()
+      .optional()
+      .describe("Direct URL to view signals, outreach drafts, and alert settings in the Precept dashboard"),
     droppedLeads: z.array(z.any()).optional(),
     subscription: z.any().optional(),
     subscriptions: z.array(z.any()).optional(),
+    runs: z
+      .array(z.any())
+      .optional()
+      .describe("Historical run results returned by action 'history'"),
     count: z.number().optional(),
     latestResult: z
       .any()
@@ -1640,15 +1664,16 @@ export function registerAllTools(
       description:
         "Manage recurring job posting subscriptions (7-30d cadence) to monitor active hiring signals and discover up to 10 deduplicated decision makers per job (0 credits for scanning; 1 credit per new decision maker). " +
         "Two mutually exclusive modes: query-driven ('query' + optional 'limit'; omit companies/departments/jobTitles) or company-list ('companies' up to 100, requiring at least one 'departments' [max 5] or 'jobTitles' [max 10]). " +
-        "Actions: 'create', 'get' (by subscriptionId, with latestResult), 'update' (by subscriptionId), 'list', 'delete' (by subscriptionId).",
+        "Returns dashboardUrl so users can view results and manage alerts in Precept. Email digest alerts default to on when no webhookUrl is set. " +
+        "Actions: 'create', 'get' (by subscriptionId, with latestResult), 'history' (past runs by subscriptionId), 'run_now' (trigger immediate check), 'update' (by subscriptionId), 'list', 'delete' (by subscriptionId).",
       inputSchema: z.object({
         action: z
-          .enum(["create", "get", "update", "list", "delete"])
+          .enum(["create", "get", "history", "run_now", "update", "list", "delete"])
           .describe("Subscription action."),
         subscriptionId: z
           .string()
           .optional()
-          .describe("Subscription ID (required for 'get', 'update', 'delete')."),
+          .describe("Subscription ID (required for 'get', 'history', 'run_now', 'update', 'delete')."),
         name: z
           .string()
           .optional()
@@ -1703,6 +1728,10 @@ export function registerAllTools(
           .string()
           .optional()
           .describe("Optional HTTP/HTTPS webhook URL for completed runs (pass '' on 'update' to clear)."),
+        sendEmailAlerts: z
+          .boolean()
+          .optional()
+          .describe("Email a compact digest when new hiring signals are found (defaults to true when no webhookUrl is set, false when webhookUrl is set)."),
         status: z
           .enum(["active", "paused"])
           .optional()
@@ -1730,6 +1759,7 @@ export function registerAllTools(
       frequencyDays,
       runImmediately,
       webhookUrl,
+      sendEmailAlerts,
       status,
     }) => {
       try {
@@ -1743,7 +1773,7 @@ export function registerAllTools(
           const rawSubs = response.data?.subscriptions || [];
           const subscriptions = rawSubs.map((sub: any) => {
             // eslint-disable-next-line @typescript-eslint/no-unused-vars
-            const { seenLeadIds, ...rest } = sub;
+            const { seenLeadIds, seenJobIds, esQuery, latestResult, ...rest } = sub;
             return {
               id: rest.id,
               type: rest.type,
@@ -1760,6 +1790,11 @@ export function registerAllTools(
               frequencyDays: rest.frequencyDays,
               nextRunAt: rest.nextRunAt,
               lastRunAt: rest.lastRunAt,
+              sendEmailAlerts: rest.sendEmailAlerts,
+              dashboardUrl:
+                rest.dashboardUrl ||
+                `https://app.preceptai.co.uk/developer/api-dashboard/signals?tab=jobs&id=${encodeURIComponent(rest.id)}`,
+              latestRunSummary: rest.latestRunSummary ?? null,
               createdAt: rest.createdAt,
               updatedAt: rest.updatedAt,
             };
@@ -1781,6 +1816,7 @@ export function registerAllTools(
             frequencyDays,
             runImmediately,
             webhookUrl,
+            ...(sendEmailAlerts !== undefined ? { sendEmailAlerts } : {}),
           };
           if (isSearch) {
             payload.query = query;
@@ -1798,19 +1834,26 @@ export function registerAllTools(
           );
           const data = response.data;
           const sub = data?.subscription || {};
+          const subId = data?.subscriptionId || sub.id;
           return formatResponse({
             success: data?.success ?? true,
             message: data?.message ?? "Subscription created successfully.",
-            subscriptionId: data?.subscriptionId || sub.id,
+            subscriptionId: subId,
             status: data?.status || sub.status,
             nextRunAt: data?.nextRunAt || sub.nextRunAt,
+            sendEmailAlerts: data?.sendEmailAlerts ?? (sendEmailAlerts ?? !webhookUrl),
+            dashboardUrl:
+              data?.dashboardUrl ||
+              (subId
+                ? `https://app.preceptai.co.uk/developer/api-dashboard/signals?tab=jobs&id=${encodeURIComponent(subId)}`
+                : undefined),
             ...(data?.droppedCompanies?.length
               ? { droppedCompanies: data.droppedCompanies }
               : {}),
           });
         }
 
-        // 'get', 'update', 'delete' require subscriptionId
+        // 'get', 'history', 'run_now', 'update', 'delete' require subscriptionId
         if (!subscriptionId) {
           return formatResponse({
             success: false,
@@ -1825,14 +1868,36 @@ export function registerAllTools(
           );
           const data = response.data;
           if (data?.subscription) {
-            const { seenLeadIds, ...rest } = data.subscription;
+            // eslint-disable-next-line @typescript-eslint/no-unused-vars
+            const { seenLeadIds, seenJobIds, esQuery, latestResult, ...rest } =
+              data.subscription;
             data.subscription = {
               ...rest,
               seenLeadsCount:
                 data.subscription.seenLeadsCount ?? (seenLeadIds?.length || 0),
+              dashboardUrl:
+                rest.dashboardUrl ||
+                `https://app.preceptai.co.uk/developer/api-dashboard/signals?tab=jobs&id=${encodeURIComponent(subscriptionId)}`,
             };
           }
           return formatResponse(data);
+        }
+
+        if (action === "history") {
+          const response = await axios.get(
+            `${PRECEPT_API_URL}/v1/subscriptions/job-postings/${subscriptionId}/runs`,
+            { headers: getHeaders() },
+          );
+          return formatResponse(response.data);
+        }
+
+        if (action === "run_now") {
+          const response = await axios.post(
+            `${PRECEPT_API_URL}/v1/subscriptions/job-postings/${subscriptionId}/run`,
+            {},
+            { headers: getHeaders() },
+          );
+          return formatResponse(response.data);
         }
 
         if (action === "update") {
@@ -1847,6 +1912,7 @@ export function registerAllTools(
           if (jobTitles !== undefined) updateFields.jobTitles = jobTitles;
           if (frequencyDays !== undefined) updateFields.frequencyDays = frequencyDays;
           if (webhookUrl !== undefined) updateFields.webhookUrl = webhookUrl;
+          if (sendEmailAlerts !== undefined) updateFields.sendEmailAlerts = sendEmailAlerts;
           if (status !== undefined) updateFields.status = status;
 
           const response = await axios.patch(
@@ -1856,12 +1922,17 @@ export function registerAllTools(
           );
           const data = response.data;
           const sub = data?.subscription || {};
+          const subId = data?.subscriptionId || sub.id || subscriptionId;
           return formatResponse({
             success: data?.success ?? true,
             message: data?.message ?? "Subscription updated successfully.",
-            subscriptionId: data?.subscriptionId || sub.id || subscriptionId,
+            subscriptionId: subId,
             status: data?.status || sub.status,
             nextRunAt: data?.nextRunAt || sub.nextRunAt,
+            sendEmailAlerts: data?.sendEmailAlerts,
+            dashboardUrl:
+              data?.dashboardUrl ||
+              `https://app.preceptai.co.uk/developer/api-dashboard/signals?tab=jobs&id=${encodeURIComponent(subId)}`,
           });
         }
 
@@ -1888,17 +1959,18 @@ export function registerAllTools(
     {
       title: "Lead Subscriptions",
       description:
-        "Manage recurring lead signal subscriptions (7-30d cadence; max 150 active subscribed leads per org) monitoring LinkedIn profiles for job changes, title changes, new posts, and relevant comments, with AI outreach templates. " +
+        "Manage recurring lead signal subscriptions (7-30d cadence; max 150 active subscribed leads per org) monitoring LinkedIn profiles for job changes, title changes, new posts, and relevant comments, with AI outreach templates (PIPE email + SHIP LinkedIn). " +
         "Costs 1 credit/lead per run (including initial baseline and newly added/replaced leads) + 0.4 credits/lead with a detected signal on that run. " +
-        "Actions: 'create', 'get' (by subscriptionId, with latestResult), 'update' (by subscriptionId), 'list', 'delete' (by subscriptionId).",
+        "Returns dashboardUrl so users can view signals and drafts in Precept. Email digest alerts default to on when no webhookUrl is set. " +
+        "Actions: 'create', 'get' (by subscriptionId, with latestResult), 'history' (past runs by subscriptionId), 'run_now' (trigger immediate check), 'update' (by subscriptionId), 'list', 'delete' (by subscriptionId).",
       inputSchema: z.object({
         action: z
-          .enum(["create", "get", "update", "list", "delete"])
+          .enum(["create", "get", "history", "run_now", "update", "list", "delete"])
           .describe("Lead subscription action."),
         subscriptionId: z
           .string()
           .optional()
-          .describe("Subscription ID (required for 'get', 'update', 'delete')."),
+          .describe("Subscription ID (required for 'get', 'history', 'run_now', 'update', 'delete')."),
         name: z
           .string()
           .optional()
@@ -1938,6 +2010,10 @@ export function registerAllTools(
           .string()
           .optional()
           .describe("Optional HTTP/HTTPS webhook URL for completed runs (pass '' on 'update' to clear)."),
+        sendEmailAlerts: z
+          .boolean()
+          .optional()
+          .describe("Email a compact digest when new selling signals are detected (defaults to true when no webhookUrl is set, false when webhookUrl is set)."),
         addLeads: z
           .array(
             z.union([
@@ -1977,6 +2053,7 @@ export function registerAllTools(
       frequencyDays,
       runImmediately,
       webhookUrl,
+      sendEmailAlerts,
       addLeads,
       removeLeadUrls,
       status,
@@ -1989,7 +2066,38 @@ export function registerAllTools(
             `${PRECEPT_API_URL}/v1/subscriptions/leads`,
             { headers: getHeaders() },
           );
-          return formatResponse(response.data);
+          const rawSubs = response.data?.subscriptions || [];
+          const subscriptions = rawSubs.map((sub: any) => {
+            // eslint-disable-next-line @typescript-eslint/no-unused-vars
+            const { leads: _leads, latestResult, ...rest } = sub;
+            return {
+              ...rest,
+              leadsCount:
+                rest.leadsCount ?? (Array.isArray(_leads) ? _leads.length : 0),
+              dashboardUrl:
+                rest.dashboardUrl ||
+                `https://app.preceptai.co.uk/developer/api-dashboard/signals?tab=leads&id=${encodeURIComponent(rest.id)}`,
+              latestRunSummary:
+                rest.latestRunSummary ??
+                (latestResult
+                  ? {
+                      runId: latestResult.runId,
+                      runAt: latestResult.runAt,
+                      leadsProcessed: latestResult.leadsProcessed,
+                      signalsCount: latestResult.signalsCount,
+                      leadsWithChangesCount: latestResult.leadsWithChangesCount,
+                      leadsWithPostsCount: latestResult.leadsWithPostsCount,
+                      leadsWithCommentsCount:
+                        latestResult.leadsWithCommentsCount || 0,
+                      creditsCharged: latestResult.creditsCharged,
+                    }
+                  : null),
+            };
+          });
+          return formatResponse({
+            ...response.data,
+            subscriptions,
+          });
         }
 
         if (action === "create") {
@@ -2008,13 +2116,24 @@ export function registerAllTools(
               frequencyDays,
               runImmediately,
               webhookUrl,
+              ...(sendEmailAlerts !== undefined ? { sendEmailAlerts } : {}),
             },
             { headers: getHeaders() },
           );
-          return formatResponse(response.data);
+          const data = response.data;
+          const subId = data?.subscriptionId;
+          return formatResponse({
+            ...data,
+            sendEmailAlerts: data?.sendEmailAlerts ?? (sendEmailAlerts ?? !webhookUrl),
+            dashboardUrl:
+              data?.dashboardUrl ||
+              (subId
+                ? `https://app.preceptai.co.uk/developer/api-dashboard/signals?tab=leads&id=${encodeURIComponent(subId)}`
+                : undefined),
+          });
         }
 
-        // 'get', 'update', 'delete' require subscriptionId
+        // 'get', 'history', 'run_now', 'update', 'delete' require subscriptionId
         if (!subscriptionId) {
           return formatResponse({
             success: false,
@@ -2025,6 +2144,43 @@ export function registerAllTools(
         if (action === "get") {
           const response = await axios.get(
             `${PRECEPT_API_URL}/v1/subscriptions/leads/${subscriptionId}`,
+            { headers: getHeaders() },
+          );
+          const data = response.data;
+          if (data?.subscription) {
+            // eslint-disable-next-line @typescript-eslint/no-unused-vars
+            const { latestResult: _dup, leads: rawLeads, ...rest } =
+              data.subscription;
+            const cleanLeads = Array.isArray(rawLeads)
+              ? rawLeads.map((l: any) => {
+                  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+                  const { seenActivityUrls, ...publicLead } = l || {};
+                  return publicLead;
+                })
+              : undefined;
+            data.subscription = {
+              ...rest,
+              ...(cleanLeads ? { leads: cleanLeads } : {}),
+              dashboardUrl:
+                rest.dashboardUrl ||
+                `https://app.preceptai.co.uk/developer/api-dashboard/signals?tab=leads&id=${encodeURIComponent(subscriptionId)}`,
+            };
+          }
+          return formatResponse(data);
+        }
+
+        if (action === "history") {
+          const response = await axios.get(
+            `${PRECEPT_API_URL}/v1/subscriptions/leads/${subscriptionId}/runs`,
+            { headers: getHeaders() },
+          );
+          return formatResponse(response.data);
+        }
+
+        if (action === "run_now") {
+          const response = await axios.post(
+            `${PRECEPT_API_URL}/v1/subscriptions/leads/${subscriptionId}/run`,
+            {},
             { headers: getHeaders() },
           );
           return formatResponse(response.data);
@@ -2039,6 +2195,7 @@ export function registerAllTools(
           if (addLeads !== undefined) updateFields.addLeads = addLeads;
           if (removeLeadUrls !== undefined) updateFields.removeLeadUrls = removeLeadUrls;
           if (webhookUrl !== undefined) updateFields.webhookUrl = webhookUrl;
+          if (sendEmailAlerts !== undefined) updateFields.sendEmailAlerts = sendEmailAlerts;
           if (status !== undefined) updateFields.status = status;
 
           const response = await axios.patch(
@@ -2046,7 +2203,13 @@ export function registerAllTools(
             updateFields,
             { headers: getHeaders() },
           );
-          return formatResponse(response.data);
+          const data = response.data;
+          return formatResponse({
+            ...data,
+            dashboardUrl:
+              data?.dashboardUrl ||
+              `https://app.preceptai.co.uk/developer/api-dashboard/signals?tab=leads&id=${encodeURIComponent(subscriptionId)}`,
+          });
         }
 
         if (action === "delete") {

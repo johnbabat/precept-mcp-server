@@ -65,6 +65,16 @@ Applies to \`precept_search_leads\`, \`precept_get_leads_from_post_search\` (whe
 
 ---
 
+## Recurring Signals (\`precept_lead_subscriptions\`, \`precept_job_posting_subscriptions\`)
+
+- **Dashboard Link (\`dashboardUrl\`)**: \`create\`, \`list\`, \`get\`, and \`update\` responses include a direct \`dashboardUrl\` to that monitor in Precept's Recurring Signals dashboard, where users can inspect signals, view outreach templates, and manage alert settings.
+- **Delivery & Retrieval**:
+  - When \`webhookUrl\` is omitted, email digest alerts default to on (\`sendEmailAlerts: true\`): Precept sends a compact summary email with a link to the monitor whenever a run finds new signals, and sends a notice if a monitor pauses with \`insufficient_credits\` (paused low-credit monitors automatically resume on the next scheduled check once credits are topped up). \`sendEmailAlerts\` can be changed via \`action: "update"\`, in the dashboard, or from the email's mute link.
+  - Subscriptions run on Precept's backend schedule (7–30 days); results can be retrieved on demand via \`action: "get"\` (latest run), \`action: "history"\` (past runs), or triggered immediately with \`action: "run_now"\`.
+- **Outreach Templates**: Lead signal runs return generated templates under \`latestResult.results[].messageTemplates\` (\`email\` and \`linkedin\`), which users can review in the dashboard or use with \`precept_campaign_queue\` when they request LinkedIn outreach.
+
+---
+
 ## LinkedIn Outreach (\`precept_campaign_queue\`)
 
 - **Chrome Extension**: Campaigns execute in the background through the Precept Chrome extension ([Chrome Web Store](https://chromewebstore.google.com/detail/precept/mlhpcomoechogpgbmjgpfenbmpflcfig)) whenever Chrome is open and signed in to LinkedIn. \`precept_get_extension_status\` checks installation, activity, and version (message campaigns require v1.1.17+).
