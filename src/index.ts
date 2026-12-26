@@ -477,11 +477,10 @@ async function validateApiKey(apiKey: string): Promise<boolean> {
   try {
     const preceptApiUrl =
       process.env.PRECEPT_API_URL || "https://api.preceptai.co.uk";
-    await axios.get(`${preceptApiUrl}/v1/jobs`, {
+    await axios.get(`${preceptApiUrl}/v1/credits`, {
       headers: {
         Authorization: `Bearer ${apiKey}`,
       },
-      params: { limit: 1 },
     });
     return true;
   } catch (error: any) {
