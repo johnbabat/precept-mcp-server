@@ -45,8 +45,8 @@ Precept MCP Server exposes **14 specialized tools** organized across lead discov
 
 | Tool | Description |
 | :--- | :--- |
-| `precept_job_posting_subscriptions` | Monitor real-time hiring triggers on a 7–30 day schedule. Supports natural language queries (*"active AI or ML jobs in healthcare"*) or monitoring up to 100 target accounts. Automatically extracts relevant decision makers for each open role with zero duplicate billing. |
-| `precept_lead_subscriptions` | Track up to 150 target decision makers per organization for career moves: job changes, internal promotions, title updates, and new LinkedIn posts. |
+| `precept_job_posting_subscriptions` | Monitor real-time hiring triggers on a 7–30 day schedule via natural language queries (*"active AI or ML jobs in healthcare"*) or up to 100 target accounts. Extracts up to 10 deduplicated decision makers per hiring company, sends compact email digests by default when no `webhookUrl` is set, returns a direct `dashboardUrl`, and supports `get`, `history`, `run_now`, `update`, `list`, and `delete`. |
+| `precept_lead_subscriptions` | Track up to 150 target decision makers per organization on a 7–30 day schedule for job changes, promotions, relevant LinkedIn posts, and relevant LinkedIn comments, with AI-generated Email (PIPE) and LinkedIn DM (SHIP) outreach templates. Sends compact email digests by default when no `webhookUrl` is set, returns a direct `dashboardUrl`, auto-resumes after low-credit top-ups, and supports `get`, `history`, `run_now`, `update`, `list`, and `delete`. |
 
 ### 4. Automated LinkedIn Outreach (Chrome Extension)
 
@@ -240,6 +240,7 @@ Precept API uses a credit-based model for data operations:
 | **Company Tech Stack** | `2.0 credits` / company |
 | **Company Revenue / Funding** | `5.0 credits` / company |
 | **Job Posting Subscription Monitoring** | `0 credits` for search; `1 credit` / discovered decision maker |
+| **Lead Subscription Monitoring** | `1 credit` / monitored lead per check + `0.4 credits` / lead with a detected signal |
 | **Post Activity Filter** | `+0.5 credits` / lead |
 
 *Full documentation on credit policies is available at [docs.preceptai.co.uk](https://docs.preceptai.co.uk/essentials/credits).*
