@@ -1315,7 +1315,7 @@ export function registerAllTools(
         "- 'save_draft': Default way to create a message campaign. Saves a draft (name, leads, message/messages or messageTemplate/messageTemplates; up to 25 drafts are kept, and a new one past that removes the one left untouched longest) without sending and returns reviewUrl to review, optionally add voice notes, and launch in Precept. Clarify any unspecified message options (wording, sendWindow, messagePeopleWhoReplied) and confirm recipients/messages first. " +
         "- 'queue': Start an 'invite' campaign directly, or start a 'message' campaign immediately when the user asks to launch from chat (type, name, leads). " +
         "- 'get_queue': Return extension status, inviteCampaigns, messageCampaigns, message pacing rules, and drafts. " +
-        "- 'get': Return details (including live pacing on active message campaign) and paginated recipients (50/page via cursor) for campaignId or draftId. " +
+        "- 'get': Return details (including live pacing on active message campaign) and paginated recipients (50/page via cursor) for campaignId or draftId (skipped deliveryMethod values include 'prior_conversation' and 'profile_unavailable'). " +
         "- 'edit': Update unsent items—with draftId (name, leads overrides, templates, sendWindow, messagePeopleWhoReplied), message campaignId + recipientId (message/messages), or message campaignId alone (sendWindow). " +
         "- 'remove': Remove an uncontacted recipient from an invite or message campaign (campaignId + recipientId). " +
         "- 'delete_draft': Delete a saved draft (draftId). " +
